@@ -102,10 +102,20 @@ import {
   ScanResultsDialog,
 } from "./StudioDialogs";
 import { PathRepairModal } from "./StarryFeaturesDialogs";
+import {
+  LiquidGlassProvider,
+} from "./liquid-glass/LiquidGlassContext";
+import { LiquidGlassLens } from "./liquid-glass/LiquidGlassLens";
+import {
+  LiquidGlassMenu,
+  type GlassMenuItem,
+} from "./liquid-glass/LiquidGlassMenu";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 import GamePage from "./GamePage";
 import LibraryView, { type LibrarySort } from "./LibraryView";
 import "./galgame.css";
 import "./studio.css";
+import "./liquid-glass.css";
 
 type ModalKind =
   | "add"
@@ -130,12 +140,14 @@ function ExternalLink({
   label,
   children,
   className = "",
+  glassHost = false,
   onClick,
 }: {
   href: string;
   label: string;
   children: ReactNode;
   className?: string;
+  glassHost?: boolean;
   onClick?: () => void;
 }) {
   return (
@@ -146,6 +158,7 @@ function ExternalLink({
       title={label}
       target="_blank"
       rel="noreferrer"
+      data-glass-host={glassHost ? "" : undefined}
       onClick={(event) => {
         onClick?.();
         if (!desktop) return;
@@ -188,7 +201,6 @@ export default function GalgameApp() {
   const main = useRef<HTMLElement>(null);
   const [modal, setModal] = useState<ModalKind>(null);
   const [noticeReady, setNoticeReady] = useState(false);
-  const [utilitiesExpanded, setUtilitiesExpanded] = useState(false);
   const [latestRelease, setLatestRelease] = useState<LatestRelease | null>(
     null,
   );
@@ -363,12 +375,6 @@ export default function GalgameApp() {
         searchInput.current?.focus();
         searchInput.current?.select();
       }
-      if (event.key === "Escape") {
-        setUtilitiesExpanded(false);
-        document
-          .querySelectorAll(".gg-import-menu[open]")
-          .forEach((el) => el.removeAttribute("open"));
-      }
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -397,19 +403,6 @@ export default function GalgameApp() {
     if (detailId === null)
       main.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [query, filter]);
-  useEffect(() => {
-    if (!utilitiesExpanded) return;
-    const dismiss = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        !target.closest("#gg-utility-menu, .gg-utility-toggle")
-      )
-        setUtilitiesExpanded(false);
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [utilitiesExpanded]);
   useEffect(() => {
     document.documentElement.className = "galgame-theme";
     document.title = BRAND.title;
@@ -958,7 +951,68 @@ export default function GalgameApp() {
       'url("' + (appearance.wallpaper || BRAND.wallpaper) + '")',
   } as CSSProperties;
 
+  const utilityMenuItems: GlassMenuItem[] = [
+    {
+      kind: "action",
+      id: "notice",
+      label: "公告",
+      onSelect: () => setModal("notice"),
+    },
+    ...(desktop
+      ? [
+          {
+            kind: "action" as const,
+            id: "path-repair",
+            label: "路径检查与修复",
+            onSelect: () => setModal("path-repair"),
+          },
+        ]
+      : []),
+    {
+      kind: "action",
+      id: "check-updates",
+      label: updateCheckStatus === "checking" ? "正在检查更新…" : "检查更新",
+      disabled: updateCheckStatus === "checking",
+      onSelect: () => void checkForUpdates(),
+    },
+    ...(latestRelease && updateCheckStatus === "available"
+      ? [
+          {
+            kind: "link" as const,
+            id: "latest-release",
+            label: `发现新版本 v${latestRelease.version}`,
+            href: latestRelease.url,
+            externalLabel: `查看新版本 v${latestRelease.version}`,
+          },
+        ]
+      : []),
+    ...(updateCheckStatus === "current"
+      ? [{ kind: "status" as const, id: "update-current", label: "当前已是最新版本" }]
+      : updateCheckStatus === "error"
+        ? [{ kind: "status" as const, id: "update-error", label: "检查失败，可重试" }]
+        : updateCheckStatus === "no-release"
+          ? [{ kind: "status" as const, id: "update-none", label: "暂无正式发布版本" }]
+          : []),
+    {
+      kind: "link",
+      id: "contact",
+      label: "反馈与联系",
+      href: CONTACT_URL,
+      externalLabel: "反馈与联系",
+    },
+    {
+      kind: "link",
+      id: "repository",
+      label: "GitHub 源码",
+      href: REPOSITORY_URL,
+      externalLabel: "查看 GitHub 源码",
+    },
+  ];
+
+  const completedCount = games.filter((item) => item.status === "completed").length;
+
   return (
+    <LiquidGlassProvider appearance={appearance} theme={resolvedTheme}>
     <div
       className="gg-app"
       data-theme={resolvedTheme}
@@ -967,6 +1021,7 @@ export default function GalgameApp() {
       style={style}
     >
       <div className="gg-wallpaper" aria-hidden="true" />
+      <div className="gg-wallpaper-scrim" aria-hidden="true" />
       {appearance.particles && !appearance.reduceMotion && (
         <div className="gg-particles" aria-hidden="true">
           {Array.from({ length: 10 }, (_, i) => (
@@ -984,7 +1039,8 @@ export default function GalgameApp() {
         </div>
       )}
       {desktop && <DesktopSync />}
-      <aside className="gg-sidebar gg-glass">
+      <aside className="gg-sidebar gg-glass" data-glass-host="">
+        <LiquidGlassSurface variant="sidebar" />
         <NavLink
           to="/library"
           className="gg-brand"
@@ -999,44 +1055,67 @@ export default function GalgameApp() {
           </span>
         </NavLink>
         <div className="gg-nav-caption">我的收藏</div>
-        <nav className="gg-navigation" aria-label="主导航">
+        <nav className="gg-navigation" aria-label="主导航" data-glass-host="">
+          <LiquidGlassLens value={route} />
           <NavLink
             to="/library"
             end
             aria-label="游戏库"
+            data-glass-option=""
             className={route === "library" ? "active" : ""}
           >
-            <BooksIcon {...iconProps} />
-            <span>全部游戏</span>
-            <small>{games.length}</small>
+            {route === "library" && (
+              <span className="gg-lens-highlight" data-glass-highlight="" aria-hidden="true" />
+            )}
+            <span className="gg-lens-label">
+              <BooksIcon {...iconProps} />
+              <span>全部游戏</span>
+              <small>{games.length}</small>
+            </span>
           </NavLink>
           <NavLink
             to="/favorites"
             aria-label="心动收藏"
+            data-glass-option=""
             className={route === "favorites" ? "active" : ""}
           >
-            <HeartIcon {...iconProps} />
-            <span>心动收藏</span>
-            <small>{favorites.length}</small>
+            {route === "favorites" && (
+              <span className="gg-lens-highlight" data-glass-highlight="" aria-hidden="true" />
+            )}
+            <span className="gg-lens-label">
+              <HeartIcon {...iconProps} />
+              <span>心动收藏</span>
+              <small>{favorites.length}</small>
+            </span>
           </NavLink>
           <NavLink
             to="/recent"
             aria-label="最近游玩"
+            data-glass-option=""
             className={route === "recent" ? "active" : ""}
           >
-            <ClockCounterClockwiseIcon {...iconProps} />
-            <span>最近游玩</span>
+            {route === "recent" && (
+              <span className="gg-lens-highlight" data-glass-highlight="" aria-hidden="true" />
+            )}
+            <span className="gg-lens-label">
+              <ClockCounterClockwiseIcon {...iconProps} />
+              <span>最近游玩</span>
+            </span>
           </NavLink>
           <NavLink
             to="/completed"
             aria-label="已通关"
+            data-glass-option=""
             className={route === "completed" ? "active" : ""}
           >
-            <CheckCircleIcon {...iconProps} />
-            <span>已通关</span>
-            <small>
-              {games.filter((item) => item.status === "completed").length}
-            </small>
+            {route === "completed" && (
+              <span className="gg-lens-highlight" data-glass-highlight="" aria-hidden="true" />
+            )}
+            <span className="gg-lens-label">
+              <CheckCircleIcon {...iconProps} />
+              <span>已通关</span>
+              <small>{completedCount}</small>
+            </span>
           </NavLink>
         </nav>
         <div className="gg-sidebar-spacer" />
@@ -1073,94 +1152,21 @@ export default function GalgameApp() {
             <SlidersHorizontalIcon size={19} />
             <span>资料设置</span>
           </button>
-          <button
-            className="gg-utility-toggle"
-            aria-expanded={utilitiesExpanded}
-            aria-controls="gg-utility-menu"
-            onClick={() => setUtilitiesExpanded((value) => !value)}
-          >
-            <DotsThreeIcon size={20} />
-            <span>更多</span>
-            <CaretDownIcon size={13} />
-          </button>
-        </div>
-        <div
-          id="gg-utility-menu"
-          className="gg-utility-menu"
-          aria-label="更多操作"
-          hidden={!utilitiesExpanded}
-        >
-          <button
-            className="gg-utility-item"
-            onClick={() => {
-              setUtilitiesExpanded(false);
-              setModal("notice");
-            }}
-          >
-            公告
-          </button>
-          {desktop && (
-            <button
-              className="gg-utility-item"
-              onClick={() => {
-                setUtilitiesExpanded(false);
-                setModal("path-repair");
-              }}
-            >
-              路径检查与修复
-            </button>
-          )}
-          <button
-            className="gg-utility-item"
-            disabled={updateCheckStatus === "checking"}
-            onClick={() => {
-              setUtilitiesExpanded(false);
-              void checkForUpdates();
-            }}
-          >
-            {updateCheckStatus === "checking" ? "正在检查更新…" : "检查更新"}
-          </button>
-          {latestRelease && updateCheckStatus === "available" && (
-            <ExternalLink
-              className="gg-utility-item"
-              href={latestRelease.url}
-              label={`查看新版本 v${latestRelease.version}`}
-              onClick={() => setUtilitiesExpanded(false)}
-            >
-              发现新版本 v{latestRelease.version}
-            </ExternalLink>
-          )}
-          {updateCheckStatus === "current" && (
-            <span className="gg-utility-status" role="status">
-              当前已是最新版本
-            </span>
-          )}
-          {updateCheckStatus === "error" && (
-            <span className="gg-utility-status" role="status">
-              检查失败，可重试
-            </span>
-          )}
-          {updateCheckStatus === "no-release" && (
-            <span className="gg-utility-status" role="status">
-              暂无正式发布版本
-            </span>
-          )}
-          <ExternalLink
-            className="gg-utility-item"
-            href={CONTACT_URL}
-            label="反馈与联系"
-            onClick={() => setUtilitiesExpanded(false)}
-          >
-            反馈与联系
-          </ExternalLink>
-          <ExternalLink
-            className="gg-utility-item"
-            href={REPOSITORY_URL}
-            label="查看 GitHub 源码"
-            onClick={() => setUtilitiesExpanded(false)}
-          >
-            GitHub 源码
-          </ExternalLink>
+          <LiquidGlassMenu
+            className="gg-sidebar-utility-menu"
+            triggerClassName="gg-utility-toggle"
+            triggerContent={
+              <>
+                <DotsThreeIcon size={20} />
+                <span>更多</span>
+              </>
+            }
+            menuAriaLabel="更多操作"
+            align="left"
+            preferredSide="top"
+            minWidth={196}
+            items={utilityMenuItems}
+          />
         </div>
         <div className="gg-sidebar-foot">
           <span>
@@ -1178,7 +1184,8 @@ export default function GalgameApp() {
       </aside>
 
       <div className="gg-workspace">
-        <header className="gg-topbar" data-tauri-drag-region>
+        <header className="gg-topbar" data-tauri-drag-region data-glass-host="">
+          <LiquidGlassSurface variant="topbar" />
           <div className="gg-breadcrumb" data-tauri-drag-region>
             <BooksIcon size={17} />
             <strong data-tauri-drag-region>
@@ -1193,7 +1200,11 @@ export default function GalgameApp() {
                       : "游戏库"}
             </strong>
           </div>
-          <label className="gg-command-search">
+          <label className="gg-command-search" data-glass-host="">
+            <LiquidGlassSurface
+              variant="input"
+              droplet={query ? "apart" : "merged"}
+            />
             <MagnifyingGlassIcon size={18} />
             <input
               ref={searchInput}
@@ -1211,19 +1222,21 @@ export default function GalgameApp() {
                 }
               }}
             />
-            {query ? (
-              <button
-                aria-label="清空搜索"
-                onClick={() => {
-                  setQuery("");
-                  searchInput.current?.focus();
-                }}
-              >
-                <XIcon size={15} />
-              </button>
-            ) : (
-              <kbd>Ctrl K</kbd>
-            )}
+            {!query && <kbd>Ctrl K</kbd>}
+            <button
+              type="button"
+              className="gg-search-clear"
+              data-glass-drop=""
+              aria-label="清空搜索"
+              aria-hidden={!query}
+              tabIndex={query ? 0 : -1}
+              onClick={() => {
+                setQuery("");
+                searchInput.current?.focus();
+              }}
+            >
+              <XIcon size={14} />
+            </button>
           </label>
           <div className="gg-topbar-actions">
             <span className="gg-local-badge">
@@ -1235,7 +1248,9 @@ export default function GalgameApp() {
                 className="gg-update-badge"
                 href={latestRelease.url}
                 label={`查看新版本 v${latestRelease.version}`}
+                glassHost
               >
+                <LiquidGlassSurface variant="button" material="tinted" pull={false} />
                 发现更新
                 <ArrowUpRightIcon size={14} />
               </ExternalLink>
@@ -1252,7 +1267,8 @@ export default function GalgameApp() {
           className={"gg-main" + (detailId === null ? " gg-library-page" : "")}
         >
           {busy && (
-            <div className="gg-scan-progress gg-glass" role="status">
+            <div className="gg-scan-progress gg-glass" role="status" data-glass-host="">
+              <LiquidGlassSurface variant="toast" />
               <ArrowClockwiseIcon size={18} />
               <span>
                 {scanKind === "automatic"
@@ -1280,7 +1296,9 @@ export default function GalgameApp() {
             <div
               className={`gg-task-banner gg-glass ${metadataTaskError ? "is-error" : ""}`}
               role={metadataTaskError ? "alert" : "status"}
+              data-glass-host=""
             >
+              <LiquidGlassSurface variant="toast" />
               {metadataBatch ? (
                 <ArrowClockwiseIcon size={18} className="gg-spin" />
               ) : metadataTaskError ? (
@@ -1374,15 +1392,18 @@ export default function GalgameApp() {
                 }}
               />
             ) : (
-              <div className="gg-empty gg-glass">
+              <div className="gg-empty gg-glass" data-glass-host="">
+                <LiquidGlassSurface variant="card" />
                 <BooksIcon size={42} weight="light" />
                 <h3>
                   {loading ? "正在打开这段故事…" : "这段故事暂时不在游戏库中"}
                 </h3>
                 <button
                   className="gg-button gg-secondary"
+                  data-glass-host=""
                   onClick={() => navigate("/library")}
                 >
+                  <LiquidGlassSurface variant="button" material="clear" pull={false} />
                   返回游戏库
                   <ArrowRightIcon size={16} />
                 </button>
@@ -1550,12 +1571,15 @@ export default function GalgameApp() {
           <div className="gg-dialog-footer">
             <button
               className="gg-button gg-secondary"
+              data-glass-host=""
               onClick={() => setRemoveId(null)}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               保留游戏
             </button>
             <button
               className="gg-button gg-danger"
+              data-glass-host=""
               onClick={async () => {
                 try {
                   await removeGame(removeId);
@@ -1568,6 +1592,7 @@ export default function GalgameApp() {
                 }
               }}
             >
+              <LiquidGlassSurface variant="button" material="tinted" pull={false} />
               确认移出
             </button>
           </div>
@@ -1582,7 +1607,8 @@ export default function GalgameApp() {
         />
       )}
       {toast && (
-        <div className="gg-toast gg-glass" role="status">
+        <div className="gg-toast gg-glass" role="status" data-glass-host="">
+          <LiquidGlassSurface variant="toast" />
           <InfoIcon size={19} />
           <span>{toast}</span>
           <button aria-label="关闭提示" onClick={() => setToast("")}>
@@ -1591,5 +1617,6 @@ export default function GalgameApp() {
         </div>
       )}
     </div>
+    </LiquidGlassProvider>
   );
 }

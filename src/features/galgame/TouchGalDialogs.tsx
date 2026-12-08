@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react";
 import { Modal } from "./StudioDialogs";
 import { desktop } from "./library";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 import {
   createTouchGalClient,
   DEFAULT_TOUCHGAL_ENDPOINT,
@@ -124,6 +125,7 @@ export function TouchGalSourceDialog({
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={!cachePath}
             onClick={() => {
               void invoke("touchgal_cache_open").catch(() =>
@@ -131,6 +133,7 @@ export function TouchGalSourceDialog({
               );
             }}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             打开本地资料文件夹
           </button>
           {cachePath && (
@@ -217,12 +220,15 @@ export function TouchGalSourceDialog({
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={busy}
             onClick={() => void check()}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             测试连接
           </button>
-          <button className="gg-button gg-primary" disabled={busy}>
+          <button className="gg-button gg-primary" data-glass-host="" disabled={busy}>
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             保存设置
             <CheckIcon size={16} />
           </button>
@@ -347,7 +353,8 @@ export function TouchGalMatchDialog({
             setError("");
           }}
         />
-        <button className="gg-button gg-primary" disabled={busy}>
+        <button className="gg-button gg-primary" data-glass-host="" disabled={busy}>
+          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
           <MagnifyingGlassIcon size={17} />
           搜索
         </button>
@@ -420,13 +427,16 @@ export function TouchGalMatchDialog({
           <div className="gg-dialog-footer">
             <button
               className="gg-button gg-secondary"
+              data-glass-host=""
               disabled={busy}
               onClick={() => setSelected(null)}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               重新选择
             </button>
             <button
               className="gg-button gg-primary"
+              data-glass-host=""
               disabled={busy}
               onClick={() =>
                 void run(async (signal) => {
@@ -435,6 +445,7 @@ export function TouchGalMatchDialog({
                 })
               }
             >
+              <LiquidGlassSurface variant="button" material="tinted" pull={false} />
               {selectionOnly ? "确认选择" : "确认匹配"}
               <CheckIcon size={16} />
             </button>
@@ -477,17 +488,21 @@ export function TouchGalMatchDialog({
           <div className="gg-dialog-footer">
             <button
               className="gg-button gg-secondary"
+              data-glass-host=""
               disabled={page <= 1 || busy}
               onClick={() => void search(page - 1)}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               上一页
             </button>
             <span>第 {page} 页</span>
             <button
               className="gg-button gg-secondary"
+              data-glass-host=""
               disabled={!hasMore || busy}
               onClick={() => void search(page + 1)}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               下一页
             </button>
           </div>
@@ -505,7 +520,8 @@ export function TouchGalResources({ url }: { url: string | null }) {
     return target.href;
   };
   return (
-    <section className="gg-resources-panel gg-glass">
+    <section className="gg-resources-panel gg-glass" data-glass-host="">
+      <LiquidGlassSurface variant="card" />
       <header>
         <div>
           <span className="gg-section-kicker">TOUCHGAL</span>

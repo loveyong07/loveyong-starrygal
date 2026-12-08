@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/loveyong07/loveyong-starrygal/releases/latest">
-    <img src="https://img.shields.io/badge/版本-v0.4.0-4a7bd8?style=flat-square" alt="当前版本 v0.4.0" />
+    <img src="https://img.shields.io/badge/版本-v0.5.0-4a7bd8?style=flat-square" alt="当前版本 v0.5.0" />
   </a>
   <img src="https://img.shields.io/badge/平台-Windows%2010%20%2F%2011%20x64-5b8def?style=flat-square" alt="支持 Windows 10 / 11 x64" />
   <a href="./LICENSE">
@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <sub>StarryGal v0.4.0 桌面端实机界面：统一游戏库、首屏继续故事焦点卡、纯粹海报流与晴昼/星夜通透玻璃外观</sub>
+  <sub>StarryGal v0.5.0 桌面端实机界面：WebGL2 Liquid Glass 光学折射、悬浮空间层次、统一游戏库与晴昼/星夜外观</sub>
 </p>
 
 ---
@@ -43,7 +43,7 @@
 
 - **应用名称**：安装后与窗口内统一显示为 **StarryGal**，源码仓库为 **loveyong-starrygal**；应用 Logo、桌面图标与网页图标统一采用原创人物抱星图案。
 - **桌面优先体验**：界面专为桌面端设计（最小宽度 `1100px`），首次以 `1280×720` 居中窗口启动，并自动记住调整后的尺寸与最大化状态；顶部无原生标题栏，支持拖动、双击最大化与边缘缩放。
-- **当前版本与许可**：当前正式版本为 **v0.4.0**（发布日期 **2026-11-26**），代码遵循 **GPL-3.0-only** 协议开源，完整许可见 [LICENSE](LICENSE)。
+- **当前版本与许可**：当前正式版本为 **v0.5.0**（发布日期 **2026-12-08**），代码遵循 **GPL-3.0-only** 协议开源，完整许可见 [LICENSE](LICENSE)。
 
 ## 公告内容
 
@@ -252,10 +252,10 @@ StarryGal 同时提供 **Windows x64 桌面版** 与 **[GitHub Pages 桌面在�
 
 所有正式版与校验文件均发布于 [GitHub Releases](https://github.com/loveyong07/loveyong-starrygal/releases)，支持 **Windows 10 / 11 x64**：
 
-| 分发形式 | 文件名示例（v0.4.0） | 安装与升级方式 |
+| 分发形式 | 文件名示例（v0.5.0） | 安装与升级方式 |
 | --- | --- | --- |
-| **中文安装版** | `StarryGal_0.4.0_windows_x64_setup.exe` | 首次安装可点击「浏览」自选安装目录；升级时先正常关闭启动器，直接运行新版安装包即可沿用原安装目录覆盖升级，**无需先卸载**。 |
-| **绿色便携版** | `StarryGal_0.4.0_windows_x64_portable.exe` | 下载后直接运行；升级时先正常关闭启动器，将新版 EXE 替换到原位置并保持原文件名即可。 |
+| **中文安装版** | `StarryGal_0.5.0_windows_x64_setup.exe` | 首次安装可点击「浏览」自选安装目录；升级时先正常关闭启动器，直接运行新版安装包即可沿用原安装目录覆盖升级，**无需先卸载**。 |
+| **绿色便携版** | `StarryGal_0.5.0_windows_x64_portable.exe` | 下载后直接运行；升级时先正常关闭启动器，将新版 EXE 替换到原位置并保持原文件名即可。 |
 | **校验文件** | `SHA256SUMS.txt` | 提供同版本所有可执行文件的 SHA-256 哈希，便于核对下载完整性。 |
 
 > [!NOTE]

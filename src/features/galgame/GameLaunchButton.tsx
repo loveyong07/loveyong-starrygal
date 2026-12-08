@@ -4,6 +4,7 @@ import {
   PlayIcon,
 } from "@phosphor-icons/react";
 import { useAppStore } from "@/store/app";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 import type { LibraryGame } from "./model";
 
 export default function GameLaunchButton({
@@ -13,6 +14,7 @@ export default function GameLaunchButton({
   steamRunning = false,
   compact = false,
   iconOnly = false,
+  glass = true,
   label = "开始游戏",
   className = "",
 }: {
@@ -22,6 +24,7 @@ export default function GameLaunchButton({
   steamRunning?: boolean;
   compact?: boolean;
   iconOnly?: boolean;
+  glass?: boolean;
   label?: string;
   className?: string;
 }) {
@@ -36,12 +39,20 @@ export default function GameLaunchButton({
     <button
       type="button"
       className={`gg-button gg-primary gg-play-button ${compact ? "is-compact" : ""} ${iconOnly ? "is-icon-only" : ""} ${running ? "is-running" : ""} ${className}`}
+      data-glass-host={glass ? "" : undefined}
       disabled={busy}
       aria-busy={busy}
       aria-label={`${running ? "查看运行中的" : label} ${game.title}`}
       title={running ? "正在运行" : `${label} · ${game.title}`}
       onClick={launch}
     >
+      {glass && (
+        <LiquidGlassSurface
+          variant="button"
+          material="tinted"
+          pull={!compact}
+        />
+      )}
       {busy ? (
         <ArrowClockwiseIcon className="gg-spin" size={16} />
       ) : running ? (

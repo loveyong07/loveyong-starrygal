@@ -25,6 +25,7 @@ import { gameCoverImport } from "@/lib/db";
 import { formatPlayTime, type PlaySession } from "@/types/game";
 import GameLaunchButton from "./GameLaunchButton";
 import { desktop, savePreviewCover } from "./library";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 import type { GameMetadata } from "./metadata";
 import {
   formatStoryFootprint,
@@ -334,8 +335,11 @@ export default function GamePage({
       )}
       <div
         className={`gg-game-navigation ${compactLaunch ? "has-compact" : ""}`}
+        data-glass-host={compactLaunch ? "" : undefined}
       >
-        <button className="gg-back-button" onClick={back}>
+        {compactLaunch && <LiquidGlassSurface variant="bar" />}
+        <button className="gg-back-button" data-glass-host="" onClick={back}>
+          <LiquidGlassSurface variant="button" material="clear" pull={false} />
           <ArrowLeftIcon size={18} />
           返回游戏库
         </button>
@@ -352,7 +356,8 @@ export default function GamePage({
           </>
         )}
       </div>
-      <section ref={hero} className="gg-game-hero gg-glass">
+      <section ref={hero} className="gg-game-hero gg-glass" data-glass-host="">
+        <LiquidGlassSurface variant="spotlight" />
         <div className="gg-detail-poster">
           {hasCover ? (
             <button
@@ -481,9 +486,11 @@ export default function GamePage({
               className={
                 "gg-button gg-secondary " + (game.favorite ? "is-favorite" : "")
               }
+              data-glass-host=""
               aria-label={game.favorite ? "取消收藏当前游戏" : "收藏当前游戏"}
               onClick={favorite}
             >
+              <LiquidGlassSurface variant="button" material="clear" />
               <HeartIcon
                 size={18}
                 weight={game.favorite ? "fill" : "regular"}
@@ -495,9 +502,11 @@ export default function GamePage({
                 "gg-button gg-secondary " +
                 (status === "completed" ? "is-completed" : "")
               }
+              data-glass-host=""
               aria-pressed={status === "completed"}
               onClick={() => complete(status !== "completed")}
             >
+              <LiquidGlassSurface variant="button" material="clear" />
               <CheckCircleIcon
                 size={18}
                 weight={status === "completed" ? "fill" : "regular"}
@@ -550,7 +559,8 @@ export default function GamePage({
         </div>
       </section>
       <div className="gg-game-information">
-        <section className="gg-story-panel gg-glass">
+        <section className="gg-story-panel gg-glass" data-glass-host="">
+          <LiquidGlassSurface variant="card" />
           <header>
             <div>
               <span className="gg-section-kicker">THE STORY</span>
@@ -560,17 +570,21 @@ export default function GamePage({
               {game.touchgalId && (
                 <button
                   className="gg-button gg-secondary"
+                  data-glass-host=""
                   disabled={metadataBusy}
                   onClick={() => setMatching("refresh")}
                 >
+                  <LiquidGlassSurface variant="button" material="clear" pull={false} />
                   更新资料
                 </button>
               )}
               <button
                 className="gg-button gg-secondary"
+                data-glass-host=""
                 disabled={metadataBusy}
                 onClick={() => setMatching("match")}
               >
+                <LiquidGlassSurface variant="button" material="clear" pull={false} />
                 匹配资料
               </button>
             </div>
@@ -659,7 +673,8 @@ export default function GamePage({
             </div>
           </div>
         </section>
-        <section className="gg-film-panel gg-glass">
+        <section className="gg-film-panel gg-glass" data-glass-host="">
+          <LiquidGlassSurface variant="card" />
           <header>
             <span className="gg-section-kicker">A GLIMPSE OF THE WORLD</span>
             <h2>
@@ -714,12 +729,14 @@ export default function GamePage({
               {videoFailed && (
                 <button
                   className="gg-button gg-secondary"
+                  data-glass-host=""
                   onClick={() => {
                     setVideoFailed(false);
                     setVideoRetry((value) => value + 1);
                     setVideoNotice("");
                   }}
                 >
+                  <LiquidGlassSurface variant="button" material="clear" pull={false} />
                   重新加载
                 </button>
               )}
@@ -769,7 +786,12 @@ export default function GamePage({
                   onChange={(event) => setVideoDraft(event.target.value)}
                 />
               </label>
-              <button className="gg-button gg-secondary" disabled={videoBusy}>
+              <button
+                className="gg-button gg-secondary"
+                data-glass-host=""
+                disabled={videoBusy}
+              >
+                <LiquidGlassSurface variant="button" material="clear" pull={false} />
                 保存影片链接
               </button>
             </form>
@@ -837,6 +859,7 @@ export default function GamePage({
                 <button
                   type="button"
                   className="gg-button gg-secondary"
+                  data-glass-host=""
                   onClick={() =>
                     setScreenshotIndex(
                       (screenshotIndex - 1 + screenshots.length) %
@@ -844,6 +867,7 @@ export default function GamePage({
                     )
                   }
                 >
+                  <LiquidGlassSurface variant="button" material="clear" pull={false} />
                   <CaretLeftIcon size={16} />
                   上一张
                 </button>
@@ -853,12 +877,14 @@ export default function GamePage({
                 <button
                   type="button"
                   className="gg-button gg-secondary"
+                  data-glass-host=""
                   onClick={() =>
                     setScreenshotIndex(
                       (screenshotIndex + 1) % screenshots.length,
                     )
                   }
                 >
+                  <LiquidGlassSurface variant="button" material="clear" pull={false} />
                   下一张
                   <CaretRightIcon size={16} />
                 </button>
@@ -928,11 +954,14 @@ export default function GamePage({
               <button
                 type="button"
                 className="gg-button gg-secondary"
+                data-glass-host=""
                 onClick={() => setEditing(false)}
               >
+                <LiquidGlassSurface variant="button" material="clear" pull={false} />
                 取消
               </button>
-              <button className="gg-button gg-primary">
+              <button className="gg-button gg-primary" data-glass-host="">
+                <LiquidGlassSurface variant="button" material="tinted" pull={false} />
                 保存名称
                 <CheckIcon size={16} />
               </button>

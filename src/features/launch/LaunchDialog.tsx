@@ -13,6 +13,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { Modal } from "@/features/galgame/StudioDialogs";
+import { LiquidGlassSurface } from "@/features/galgame/liquid-glass/LiquidGlassSurface";
 import { errorMessage } from "@/features/io/io";
 import { magpieQuit, magpieStatus } from "@/features/tools/io";
 import { formatPlayTime } from "@/types/game";
@@ -206,9 +207,11 @@ export default function LaunchDialog({
             <button
               type="button"
               className="gg-button gg-secondary"
+              data-glass-host=""
               disabled={busy}
               onClick={() => void stop()}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               <StopCircleIcon size={16} />
               停止游戏
             </button>
@@ -216,19 +219,23 @@ export default function LaunchDialog({
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={busy}
             onClick={onClose}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             关闭
           </button>
           <button
             type="button"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={!canLaunch || running || busy || launching}
             aria-busy={busy || launching}
             title={canLaunch ? undefined : "未设置 exe 路径"}
             onClick={() => void start()}
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             {busy || launching ? (
               <ArrowClockwiseIcon className="gg-spin" size={16} />
             ) : running ? (

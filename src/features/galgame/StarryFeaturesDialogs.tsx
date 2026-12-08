@@ -37,6 +37,9 @@ import {
 import { ready } from "@/lib/db";
 import { Modal } from "./StudioDialogs";
 import { desktop } from "./library";
+import { LiquidGlassSelect } from "./liquid-glass/LiquidGlassSelect";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
+import { LiquidGlassSwitch } from "./liquid-glass/LiquidGlassSwitch";
 import { selectedExecutable, type LibraryGame } from "./model";
 
 export function LaunchSettingsModal({
@@ -154,6 +157,7 @@ export function LaunchSettingsModal({
             <button
               type="button"
               className="gg-button gg-secondary"
+              data-glass-host=""
               disabled={busy}
               onClick={() => {
                 setError("");
@@ -174,6 +178,7 @@ export function LaunchSettingsModal({
                   .catch((cause) => setError(errorMessage(cause)));
               }}
             >
+              <LiquidGlassSurface variant="button" material="clear" pull={false} />
               <FolderOpenIcon size={16} />
               浏览 EXE
             </button>
@@ -181,6 +186,7 @@ export function LaunchSettingsModal({
               <button
                 type="button"
                 className="gg-button gg-secondary"
+                data-glass-host=""
                 disabled={busy}
                 onClick={() => {
                   setBusy(true);
@@ -190,6 +196,7 @@ export function LaunchSettingsModal({
                     .finally(() => setBusy(false));
                 }}
               >
+                <LiquidGlassSurface variant="button" material="clear" pull={false} />
                 恢复 Steam 启动
               </button>
             )}
@@ -217,16 +224,11 @@ export function LaunchSettingsModal({
                   32 位游戏）。
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-label="日区转区启动"
-                aria-checked={localeEnabled}
-                className={`gg-switch ${localeEnabled ? "on" : ""}`}
-                onClick={() => setLocaleEnabled((v) => !v)}
-              >
-                <span />
-              </button>
+              <LiquidGlassSwitch
+                ariaLabel="日区转区启动"
+                checked={localeEnabled}
+                onChange={setLocaleEnabled}
+              />
             </div>
             <div className="gg-assist-row">
               <div className="gg-assist-copy">
@@ -239,34 +241,31 @@ export function LaunchSettingsModal({
                   {hotkey ? `（缩放快捷键：${hotkey}）` : ""}，提升低分辨率画质。
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-label="Magpie 全屏超分"
-                aria-checked={magpieEnabled}
-                className={`gg-switch ${magpieEnabled ? "on" : ""}`}
-                onClick={() => setMagpieEnabled((v) => !v)}
-              >
-                <span />
-              </button>
+              <LiquidGlassSwitch
+                ariaLabel="Magpie 全屏超分"
+                checked={magpieEnabled}
+                onChange={setMagpieEnabled}
+              />
             </div>
             {magpieEnabled && modes.length > 0 && (
-              <label className="gg-field gg-assist-select">
-                缩放滤镜模式
-                <select
+              <div className="gg-field gg-assist-select">
+                <span>缩放滤镜模式</span>
+                <LiquidGlassSelect
+                  ariaLabel="缩放滤镜模式"
                   value={scalingMode}
-                  onChange={(event) => setScalingMode(event.target.value)}
-                >
-                  <option value="">
-                    跟随默认{effective?.scalingMode ? `（${effective.scalingMode}）` : ""}
-                  </option>
-                  {modes.map((mode) => (
-                    <option key={mode.name} value={mode.name}>
-                      {mode.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    {
+                      key: "",
+                      label: `跟随默认${effective?.scalingMode ? `（${effective.scalingMode}）` : ""}`,
+                    },
+                    ...modes.map((mode) => ({
+                      key: mode.name,
+                      label: mode.name,
+                    })),
+                  ]}
+                  onChange={setScalingMode}
+                />
+              </div>
             )}
           </section>
         )}
@@ -289,11 +288,14 @@ export function LaunchSettingsModal({
             type="button"
             disabled={busy}
             className="gg-button gg-secondary"
+            data-glass-host=""
             onClick={close}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             取消
           </button>
-          <button disabled={busy} className="gg-button gg-primary">
+          <button disabled={busy} className="gg-button gg-primary" data-glass-host="">
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             保存启动设置
             <CheckIcon size={16} />
           </button>
@@ -446,6 +448,7 @@ export function SaveBackupModal({
           <button
             type="button"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={busy || loading || !hasSource}
             onClick={() =>
               void run(async () => {
@@ -461,12 +464,14 @@ export function SaveBackupModal({
               })
             }
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             <ArchiveBoxIcon size={16} />
             立即备份快照
           </button>
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={busy || loading}
             onClick={() =>
               void run(async () => {
@@ -478,6 +483,7 @@ export function SaveBackupModal({
               })
             }
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             打开备份文件夹
           </button>
           <div className="gg-backup-switches">
@@ -634,9 +640,11 @@ export function SaveBackupModal({
           <button
             type="button"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={busy}
             onClick={close}
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             完成
             <CheckIcon size={16} />
           </button>
@@ -928,9 +936,11 @@ export function PathRepairModal({
           <button
             type="button"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={busy}
             onClick={close}
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             关闭
           </button>
         </div>

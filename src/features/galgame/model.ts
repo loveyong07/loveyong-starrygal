@@ -6,15 +6,15 @@ export const REPOSITORY_URL =
 export const DOWNLOAD_URL = REPOSITORY_URL + "/releases";
 export const CONTACT_URL = "https://loveyong07.top/contact";
 // Increment only when the announcement itself changes so each notice is shown once.
-export const NOTICE_VERSION = "8";
+export const NOTICE_VERSION = "9";
 // Permanent announcement. Future releases must only edit NOTICE_UPDATES below.
 export const NOTICE_TEXT =
   "本启动器完全开源免费，请使用时务必将游戏名称填入正确的名称，以便于自动导入";
 export const NOTICE_UPDATES = [
-  "新增「晴昼 / 星夜 / 跟随系统」外观模式，全面升级通透玻璃光学层次与文学衬线标题排版，启动、关闭与所有功能弹窗统一为毛玻璃视觉。",
-  "「最近打开」升级为首屏继续故事焦点横幅，游戏库网格改为纯粹海报流与悬停零位移快捷启动，无封面作品支持星云渐变首字占位。",
-  "详情页加入作品专属柔焦氛围背景、吸顶启动栏、键盘翻页截图灯箱与只读标签中文映射，并温和展示故事游玩足迹。",
-  "桌面版在详情页「启动与辅助」中唤醒内置 Locale Emulator 日区转区与 Magpie 全屏超分，新增「存档备份」快照与左下角「路径检查与修复」，并支持检测 Steam 游戏真实运行进程统计游玩时长。",
+  "全面重构为 WebGL2 Apple Liquid Glass 液态玻璃设计系统：实现真实光学折射、多层背景柔焦、动态色散与随光标流转的镜面高光。",
+  "主界面采用悬浮圆角玻璃侧栏与顶栏，加入垂直滑动光学放大透镜导航、胶囊命令搜索框（输入时液滴状清空按钮动态分离），以及凝胶拉伸「导入游戏」「更多」菜单与排序选择器。",
+  "「外观与玻璃」与「启动与辅助」弹窗升级为物理弹簧折射滑块（LiquidGlassSlider）与折射开关（LiquidGlassSwitch），支持晴昼 / 星夜与晴空蓝 / 雾凇紫 / 初樱粉实时光学标定。",
+  "游戏库卡片采用轻量鼠标追踪镜面反射，详情页吸顶控制条、焦点卡、故事面板与全部功能弹窗统一为无裁剪液态玻璃质感（不支持 WebGL2 时自动降级为 CSS 磨砂玻璃）。",
 ];
 
 export type LibraryDensity = "compact" | "large";

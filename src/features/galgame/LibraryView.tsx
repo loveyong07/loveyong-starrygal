@@ -1,9 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, type PointerEvent } from "react";
 import {
   ArrowClockwiseIcon,
   ArrowRightIcon,
   BooksIcon,
-  CaretDownIcon,
   CheckCircleIcon,
   ClockCounterClockwiseIcon,
   CloudSlashIcon,
@@ -24,6 +23,11 @@ import {
 import type { LibraryDensity, LibraryGame } from "./model";
 import GameArtwork from "./GameArtwork";
 import GameLaunchButton from "./GameLaunchButton";
+import { useLiquidGlassContext } from "./liquid-glass/LiquidGlassContext";
+import { LiquidGlassLens } from "./liquid-glass/LiquidGlassLens";
+import { LiquidGlassMenu } from "./liquid-glass/LiquidGlassMenu";
+import { LiquidGlassSelect } from "./liquid-glass/LiquidGlassSelect";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 
 export type LibrarySort = "added" | "recent" | "name" | "time";
 export type LibraryFilter = "all" | GameStatus;
@@ -108,6 +112,7 @@ export default function LibraryView({
   completeMetadata: () => void;
   refresh: () => void;
 }) {
+  const { appearance } = useLiquidGlassContext();
   const recent = useMemo(
     () =>
       games
@@ -143,6 +148,23 @@ export default function LibraryView({
     filter === "all" &&
     recent.length > 0 &&
     !loading;
+
+  function handleCardPointerMove(event: PointerEvent<HTMLElement>) {
+    if (appearance.reduceMotion) return;
+    const card = event.currentTarget;
+    const rect = card.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = ((event.clientX - rect.left) / rect.width) * 100;
+    const y = ((event.clientY - rect.top) / rect.height) * 100;
+    card.style.setProperty("--gg-spot-x", `${x.toFixed(1)}%`);
+    card.style.setProperty("--gg-spot-y", `${y.toFixed(1)}%`);
+  }
+
+  function handleCardPointerLeave(event: PointerEvent<HTMLElement>) {
+    event.currentTarget.style.removeProperty("--gg-spot-x");
+    event.currentTarget.style.removeProperty("--gg-spot-y");
+  }
+
   return (
     <div className="gg-library-view" data-density={density}>
       <section className="gg-collection-heading">
@@ -155,44 +177,46 @@ export default function LibraryView({
           <p>{descriptions[route]}</p>
         </div>
         <div className="gg-collection-actions">
-          <details className="gg-import-menu">
-            <summary className="gg-button gg-secondary">
-              <FolderOpenIcon size={18} />
-              导入游戏
-              <CaretDownIcon size={13} />
-            </summary>
-            <div className="gg-dropdown gg-glass">
-              <button
-                disabled={busy}
-                onClick={(event) => {
-                  event.currentTarget
-                    .closest("details")
-                    ?.removeAttribute("open");
-                  scan();
-                }}
-              >
-                <SparkleIcon size={18} />
-                <span>
-                  自动查找<small>发现本地与 Steam 游戏</small>
-                </span>
-              </button>
-              <button
-                disabled={busy}
-                onClick={(event) => {
-                  event.currentTarget
-                    .closest("details")
-                    ?.removeAttribute("open");
-                  scanFolder();
-                }}
-              >
+          <LiquidGlassMenu
+            className="gg-import-menu"
+            triggerClassName="gg-button gg-secondary"
+            triggerContent={
+              <>
                 <FolderOpenIcon size={18} />
-                <span>
-                  扫描文件夹<small>选择自己的游戏目录</small>
-                </span>
-              </button>
-            </div>
-          </details>
-          <button className="gg-button gg-primary" onClick={add}>
+                <span>导入游戏</span>
+              </>
+            }
+            menuAriaLabel="导入游戏方式"
+            align="right"
+            preferredSide="bottom"
+            minWidth={232}
+            items={[
+              {
+                kind: "action",
+                id: "auto-scan",
+                label: "自动查找",
+                description: "发现本地与 Steam 游戏",
+                icon: <SparkleIcon size={18} />,
+                disabled: busy,
+                onSelect: scan,
+              },
+              {
+                kind: "action",
+                id: "scan-folder",
+                label: "扫描文件夹",
+                description: "选择自己的游戏目录",
+                icon: <FolderOpenIcon size={18} />,
+                disabled: busy,
+                onSelect: scanFolder,
+              },
+            ]}
+          />
+          <button
+            className="gg-button gg-primary"
+            data-glass-host=""
+            onClick={add}
+          >
+            <LiquidGlassSurface variant="button" material="tinted" />
             <PlusIcon size={18} weight="bold" />
             添加游戏
           </button>
@@ -211,7 +235,8 @@ export default function LibraryView({
           <div
             className={`gg-recent-showcase ${otherRecent.length === 0 ? "is-single" : ""}`}
           >
-            <article className="gg-spotlight-card gg-glass">
+            <article className="gg-spotlight-card gg-glass" data-glass-host="">
+              <LiquidGlassSurface variant="spotlight" />
               {heroBackdrop && (
                 <div
                   className="gg-spotlight-backdrop"
@@ -253,8 +278,10 @@ export default function LibraryView({
                   <button
                     type="button"
                     className="gg-button gg-secondary"
+                    data-glass-host=""
                     onClick={() => openGame(heroRecent)}
                   >
+                    <LiquidGlassSurface variant="button" material="clear" />
                     查看详情
                     <ArrowRightIcon size={15} />
                   </button>
@@ -264,7 +291,12 @@ export default function LibraryView({
             {otherRecent.length > 0 && (
               <div className="gg-recent-side">
                 {otherRecent.map((game) => (
-                  <article key={game.id} className="gg-recent-card gg-glass">
+                  <article
+                    key={game.id}
+                    className="gg-recent-card gg-glass"
+                    data-glass-host=""
+                  >
+                    <LiquidGlassSurface variant="card" />
                     <button
                       className="gg-recent-open"
                       onClick={() => openGame(game)}
@@ -297,7 +329,8 @@ export default function LibraryView({
         </section>
       )}
 
-      <section className="gg-shelf gg-glass" aria-label="游戏库">
+      <section className="gg-shelf gg-glass" aria-label="游戏库" data-glass-host="">
+        <LiquidGlassSurface variant="card" />
         <header className="gg-shelf-header">
           <div className="gg-section-title">
             <h2>
@@ -326,7 +359,9 @@ export default function LibraryView({
             className="gg-filter-pills"
             role="group"
             aria-label="游玩状态筛选"
+            data-glass-host=""
           >
+            <LiquidGlassLens value={filter} />
             {(
               [
                 ["all", "全部"],
@@ -338,40 +373,51 @@ export default function LibraryView({
               <button
                 key={value}
                 aria-pressed={filter === value}
+                data-glass-option=""
                 className={filter === value ? "selected" : ""}
                 onClick={() => setFilter(value)}
               >
-                {label}
-                <span>
-                  {value === "all"
-                    ? routeGames.length
-                    : routeGames.filter((game) => game.status === value).length}
+                {filter === value && (
+                  <span
+                    className="gg-lens-highlight"
+                    data-glass-highlight=""
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="gg-lens-label">
+                  {label}
+                  <span>
+                    {value === "all"
+                      ? routeGames.length
+                      : routeGames.filter((game) => game.status === value).length}
+                  </span>
                 </span>
               </button>
             ))}
           </div>
           <div className="gg-shelf-options">
-            <label className="gg-sort">
-              <SlidersHorizontalIcon size={16} />
-              <select
-                aria-label="游戏排序"
-                disabled={!ready}
-                value={sort}
-                onChange={(event) => setSort(event.target.value as LibrarySort)}
-              >
-                <option value="added">最近添加</option>
-                <option value="recent">最近打开</option>
-                <option value="name">名称排序</option>
-                <option value="time">游玩时长</option>
-              </select>
-              <CaretDownIcon size={12} />
-            </label>
+            <LiquidGlassSelect
+              className="gg-sort-select"
+              ariaLabel="游戏排序"
+              icon={<SlidersHorizontalIcon size={15} />}
+              disabled={!ready}
+              value={sort}
+              options={[
+                { key: "added", label: "最近添加" },
+                { key: "recent", label: "最近打开" },
+                { key: "name", label: "名称排序" },
+                { key: "time", label: "游玩时长" },
+              ]}
+              onChange={(next) => setSort(next as LibrarySort)}
+            />
             {view === "grid" && (
               <div
                 className="gg-density-control"
                 role="group"
                 aria-label="封面大小"
+                data-glass-host=""
               >
+                <LiquidGlassLens value={density} disabled={!ready} />
                 {(
                   [
                     ["compact", "小封面"],
@@ -382,33 +428,67 @@ export default function LibraryView({
                     key={value}
                     type="button"
                     aria-pressed={density === value}
+                    data-glass-option=""
                     className={density === value ? "selected" : ""}
                     disabled={!ready}
                     onClick={() => setDensity(value)}
                   >
-                    {label}
+                    {density === value && (
+                      <span
+                        className="gg-lens-highlight"
+                        data-glass-highlight=""
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="gg-lens-label">{label}</span>
                   </button>
                 ))}
               </div>
             )}
-            <div className="gg-view-toggle" role="group" aria-label="展示方式">
+            <div
+              className="gg-view-toggle"
+              role="group"
+              aria-label="展示方式"
+              data-glass-host=""
+            >
+              <LiquidGlassLens value={view} disabled={!ready} />
               <button
                 aria-label="封面网格"
                 aria-pressed={view === "grid"}
+                data-glass-option=""
                 className={view === "grid" ? "selected" : ""}
                 disabled={!ready}
                 onClick={() => setView("grid")}
               >
-                <SquaresFourIcon size={18} />
+                {view === "grid" && (
+                  <span
+                    className="gg-lens-highlight"
+                    data-glass-highlight=""
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="gg-lens-label">
+                  <SquaresFourIcon size={18} />
+                </span>
               </button>
               <button
                 aria-label="列表视图"
                 aria-pressed={view === "list"}
+                data-glass-option=""
                 className={view === "list" ? "selected" : ""}
                 disabled={!ready}
                 onClick={() => setView("list")}
               >
-                <ListIcon size={19} />
+                {view === "list" && (
+                  <span
+                    className="gg-lens-highlight"
+                    data-glass-highlight=""
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="gg-lens-label">
+                  <ListIcon size={19} />
+                </span>
               </button>
             </div>
           </div>
@@ -425,7 +505,12 @@ export default function LibraryView({
           <div className="gg-empty">
             <CloudSlashIcon size={40} weight="light" />
             <h3>{error}</h3>
-            <button className="gg-button gg-secondary" onClick={refresh}>
+            <button
+              className="gg-button gg-secondary"
+              data-glass-host=""
+              onClick={refresh}
+            >
+              <LiquidGlassSurface variant="button" material="clear" />
               <ArrowClockwiseIcon size={17} />
               重新读取
             </button>
@@ -470,26 +555,35 @@ export default function LibraryView({
             {query || filter !== "all" ? (
               <button
                 className="gg-button gg-secondary"
+                data-glass-host=""
                 onClick={() => {
                   clearSearch();
                   setFilter("all");
                 }}
               >
+                <LiquidGlassSurface variant="button" material="clear" />
                 查看全部游戏
                 <ArrowRightIcon size={17} />
               </button>
             ) : (
               route === "library" && (
                 <div className="gg-empty-actions">
-                  <button className="gg-button gg-primary" onClick={add}>
+                  <button
+                    className="gg-button gg-primary"
+                    data-glass-host=""
+                    onClick={add}
+                  >
+                    <LiquidGlassSurface variant="button" material="tinted" />
                     <PlusIcon size={17} />
                     添加第一部游戏
                   </button>
                   <button
                     className="gg-button gg-secondary"
+                    data-glass-host=""
                     onClick={scanFolder}
                     disabled={busy}
                   >
+                    <LiquidGlassSurface variant="button" material="clear" />
                     <FolderOpenIcon size={18} />
                     扫描文件夹
                   </button>
@@ -507,6 +601,8 @@ export default function LibraryView({
                 <article
                   key={game.id}
                   className={`gg-collection-card ${game.favorite ? "has-favorite" : ""} ${isSteamActive ? "is-running" : ""}`}
+                  onPointerMove={handleCardPointerMove}
+                  onPointerLeave={handleCardPointerLeave}
                 >
                   <div className="gg-card-media">
                     <button
@@ -525,6 +621,7 @@ export default function LibraryView({
                           steamRunning={isSteamActive}
                           compact
                           iconOnly
+                          glass={false}
                         />
                       </div>
                     )}
@@ -568,6 +665,7 @@ export default function LibraryView({
                         pending={steamLaunching.includes(game.id)}
                         steamRunning={isSteamActive}
                         compact
+                        glass={false}
                       />
                     </div>
                   )}

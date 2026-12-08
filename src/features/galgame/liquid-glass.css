@@ -1,0 +1,856 @@
+/* ============================================================================
+   StarryGal · Apple Liquid Glass Design System
+   WebGL2 optical refraction, mipmapped frost, cursor-tracked specular rims,
+   travelling lenses, gooey popups, and physical controls.
+   ============================================================================ */
+
+/* 1. Real DOM wallpaper scrim so WebGL2 dom-snapshot captures light/dark veil */
+.gg-wallpaper::after {
+  display: none;
+}
+.gg-wallpaper-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(235, 244, 255, 0.14);
+  transition: background 220ms ease-out;
+}
+.gg-app[data-theme="dark"] .gg-wallpaper-scrim {
+  background: radial-gradient(
+    circle at 20% 10%,
+    rgba(62, 88, 152, 0.24),
+    rgba(10, 15, 28, 0.78)
+  );
+}
+
+/* 2. WebGL2 host & material primitives */
+:where([data-glass-host]) {
+  position: relative;
+  isolation: isolate;
+}
+[data-glass-host][data-glass-ready]:hover,
+[data-glass-host][data-glass-ready]:active {
+  transform: none;
+}
+
+/* Tinted hosts expose solid palette background-color for GlassLayer sampling */
+.gg-primary {
+  background-color: var(--gg-primary);
+  color: #ffffff;
+}
+.gg-danger {
+  background-color: #d6556f;
+  color: #ffffff;
+}
+.gg-update-badge {
+  background-color: var(--gg-primary);
+  color: #ffffff;
+  border-radius: 999px;
+}
+.gg-app[data-theme="dark"] .gg-primary,
+.gg-app[data-theme="dark"] .gg-update-badge,
+:root[data-theme="dark"] .gg-dialog .gg-primary {
+  background-color: var(--gg-primary);
+  color: #0d1526;
+}
+html[data-liquid-glass="ready"]
+  :is(.gg-primary, .gg-danger, .gg-update-badge) {
+  background-image: none;
+}
+
+/* Unified pill & rounded button silhouettes for optical bevels */
+.gg-button {
+  border-radius: 999px;
+  padding: 0 18px;
+}
+.gg-button.gg-button-sm {
+  border-radius: 999px;
+  padding: 0 13px;
+}
+.gg-play-button.is-compact {
+  border-radius: 999px;
+}
+.gg-play-button.is-icon-only {
+  border-radius: 999px;
+}
+.gg-back-button {
+  padding: 0 14px;
+  min-height: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.34);
+  color: var(--gg-ink);
+}
+.gg-app[data-theme="dark"] .gg-back-button {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gg-ink);
+}
+
+/* 3. Spatial Floating Shell: Sidebar, Topbar, Search & Banners */
+.gg-sidebar {
+  width: 226px;
+  margin: 12px 0 12px 12px;
+  height: calc(100% - 24px);
+  padding: 24px 16px 16px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 14px 40px rgba(42, 71, 108, 0.09);
+}
+.gg-app[data-theme="dark"] .gg-sidebar {
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 46px rgba(4, 8, 20, 0.45);
+}
+
+.gg-topbar {
+  margin: 12px 24px 0 14px;
+  height: 60px;
+  min-height: 60px;
+  padding: 0 20px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: rgba(246, 250, 255, calc(var(--gg-alpha) * 0.56 + 0.12));
+  backdrop-filter: blur(var(--gg-blur)) saturate(1.26);
+  -webkit-backdrop-filter: blur(var(--gg-blur)) saturate(1.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 10px 30px rgba(42, 71, 108, 0.06);
+}
+.gg-app[data-theme="dark"] .gg-topbar {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(16, 22, 40, calc(var(--gg-alpha) * 0.54 + 0.22));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 34px rgba(4, 8, 20, 0.4);
+}
+.gg-window-controls {
+  margin-right: -6px;
+}
+.gg-window-controls button {
+  border-radius: 999px;
+}
+
+.gg-main {
+  --gg-main-top: 20px;
+  padding: 20px 24px 24px 14px;
+}
+
+/* Command search with budding clear droplet */
+.gg-command-search {
+  position: relative;
+  border-radius: 999px;
+  height: 38px;
+  padding: 0 14px;
+  background-color: rgba(255, 255, 255, 0.36);
+}
+.gg-app[data-theme="dark"] .gg-command-search {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+.gg-command-search[data-glass-ready] {
+  border-color: transparent;
+}
+.gg-command-search[data-glass-ready]:focus-within {
+  box-shadow: none;
+}
+.gg-command-search > svg,
+.gg-command-search > input,
+.gg-command-search > kbd {
+  position: relative;
+  z-index: 1;
+}
+.gg-search-clear {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(var(--gg-primary-rgb), 0.16);
+  color: var(--gg-ink);
+  translate: var(--glass-drop-x, 0px) 0;
+  scale: var(--glass-drop-size, 1);
+  opacity: var(--glass-drop-out, 1);
+  transition:
+    opacity 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease;
+}
+.gg-search-clear:hover {
+  background: rgba(var(--gg-primary-rgb), 0.28);
+}
+.gg-command-search[data-glass-ready] .gg-search-clear {
+  background: transparent;
+}
+.gg-search-clear[aria-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Floating Toast & Banners */
+.gg-scan-progress,
+.gg-task-banner {
+  border-radius: 18px;
+}
+.gg-toast {
+  left: 50%;
+  margin-left: 112px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  padding: 10px 18px;
+  background-color: rgba(244, 249, 255, 0.88);
+}
+.gg-app[data-theme="dark"] .gg-toast {
+  background-color: rgba(20, 27, 46, 0.88);
+}
+
+/* 4. Travelling Optical Lenses (<LiquidGlassLens>) */
+[data-glass-moving] [data-glass-highlight] {
+  opacity: 0;
+}
+.gg-lens-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.gg-lens-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  width: 100%;
+}
+
+/* Sidebar rail lens */
+.gg-navigation {
+  position: relative;
+}
+.gg-navigation a {
+  position: relative;
+  border-radius: 14px;
+}
+.gg-navigation a.active {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.gg-navigation .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 4px 14px rgba(53, 85, 122, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+.gg-app[data-theme="dark"] .gg-navigation .gg-lens-highlight {
+  background-color: rgba(var(--gg-primary-rgb), 0.24);
+  border-color: rgba(var(--gg-primary-rgb), 0.42);
+  box-shadow:
+    0 4px 16px rgba(4, 8, 20, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.gg-navigation .gg-lens-label {
+  justify-content: flex-start;
+}
+.gg-navigation .gg-lens-label > svg {
+  flex-shrink: 0;
+}
+.gg-navigation .gg-lens-label > small {
+  margin-left: auto;
+}
+.gg-navigation[data-glass-traveling] a.active,
+.gg-navigation[data-glass-traveling] a.active svg {
+  color: var(--gg-ink);
+}
+
+/* Library status filter pills */
+.gg-filter-pills {
+  position: relative;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+.gg-app[data-theme="dark"] .gg-filter-pills {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.gg-filter-pills button {
+  position: relative;
+  border-radius: 999px;
+  height: 30px;
+  padding: 0 12px;
+}
+.gg-app[data-theme="dark"] .gg-filter-pills button {
+  color: #b9cae4;
+}
+.gg-app[data-theme="dark"] .gg-filter-pills button.selected {
+  color: #ffffff;
+}
+.gg-filter-pills button.selected {
+  background: transparent;
+  border-color: transparent;
+}
+.gg-filter-pills .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 10px rgba(33, 61, 93, 0.08);
+}
+.gg-app[data-theme="dark"] .gg-filter-pills .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+.gg-filter-pills .gg-lens-label > span {
+  font-size: 10px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Density & View segmented controls */
+.gg-density-control,
+.gg-view-toggle {
+  position: relative;
+  border-radius: 999px;
+  padding: 3px;
+}
+.gg-density-control button,
+.gg-view-toggle button {
+  position: relative;
+  border-radius: 999px;
+}
+.gg-density-control button.selected,
+.gg-view-toggle button.selected {
+  background: transparent;
+  box-shadow: none;
+}
+.gg-density-control .gg-lens-highlight,
+.gg-view-toggle .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 8px rgba(33, 61, 93, 0.09);
+}
+.gg-app[data-theme="dark"] .gg-density-control .gg-lens-highlight,
+.gg-app[data-theme="dark"] .gg-view-toggle .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* Dialog Theme & Palette segmented controls */
+.gg-theme-options,
+.gg-color-options {
+  position: relative;
+}
+.gg-theme-options button,
+.gg-color-options button {
+  position: relative;
+  border-radius: 10px;
+}
+.gg-theme-options button.selected,
+.gg-color-options button.selected {
+  background: transparent;
+  border-color: transparent;
+}
+:root[data-theme="dark"] .gg-theme-options button,
+:root[data-theme="dark"] .gg-color-options button {
+  color: #d6e2f5;
+}
+:root[data-theme="dark"] .gg-theme-options button.selected,
+:root[data-theme="dark"] .gg-color-options button.selected {
+  background: transparent;
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 650;
+}
+.gg-theme-options .gg-lens-highlight,
+.gg-color-options .gg-lens-highlight {
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(var(--gg-primary-rgb), 0.45);
+  box-shadow: 0 3px 10px rgba(33, 61, 93, 0.08);
+}
+:root[data-theme="dark"] .gg-theme-options .gg-lens-highlight,
+:root[data-theme="dark"] .gg-color-options .gg-lens-highlight {
+  background-color: rgba(var(--gg-primary-rgb), 0.34);
+  border-color: rgba(var(--gg-primary-rgb), 0.68);
+}
+
+[data-glass-traveling] [data-glass-option].selected {
+  color: var(--gg-ink);
+}
+
+/* 5. Gooey Liquid Glass Popups (<LiquidGlassSelect> & <LiquidGlassMenu>) */
+.gg-glass-select-root,
+.gg-glass-menu-root {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.gg-sidebar-utility-menu {
+  width: 100%;
+}
+.gg-glass-menu-root .gg-utility-toggle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 39px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--gg-muted);
+  text-align: left;
+  font-size: 12px;
+}
+.gg-glass-menu-root .gg-utility-toggle:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.gg-app[data-theme="dark"] .gg-glass-menu-root .gg-utility-toggle:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--gg-ink);
+}
+.gg-glass-menu-root .gg-utility-toggle > span:first-of-type {
+  flex: 1;
+}
+.gg-glass-menu-caret {
+  flex: none;
+  opacity: 0.72;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[aria-expanded="true"] > .gg-glass-menu-caret {
+  transform: rotate(180deg);
+}
+
+.gg-glass-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 124px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.28);
+  color: var(--gg-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gg-app[data-theme="dark"] .gg-glass-select-trigger,
+:root[data-theme="dark"] .gg-glass-select-trigger {
+  border-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--gg-ink);
+}
+.gg-assist-select .gg-glass-select-trigger {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+.gg-glass-select-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--gg-muted);
+}
+.gg-glass-select-value {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gg-glass-select-chevron {
+  flex: none;
+  opacity: 0.72;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gg-glass-select-trigger[aria-expanded="true"] .gg-glass-select-chevron {
+  transform: rotate(180deg);
+}
+
+.gg-glass-select-popup,
+.gg-glass-menu-popup {
+  position: fixed;
+  z-index: 1200;
+  padding: 6px;
+  border-radius: 20px;
+  color: #293f57;
+  font-family: "Manrope Variable", "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+:root[data-theme="dark"] .gg-glass-select-popup,
+:root[data-theme="dark"] .gg-glass-menu-popup {
+  color: #eaf1fc;
+}
+.gg-glass-select-popup[data-glass-off],
+.gg-glass-menu-popup[data-glass-off] {
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: rgba(246, 250, 255, 0.9);
+  box-shadow:
+    0 18px 42px rgba(29, 59, 88, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+:root[data-theme="dark"] .gg-glass-select-popup[data-glass-off],
+:root[data-theme="dark"] .gg-glass-menu-popup[data-glass-off] {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(20, 27, 46, 0.92);
+  box-shadow:
+    0 20px 48px rgba(4, 8, 20, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.gg-glass-select-popup[data-ending-style],
+.gg-glass-menu-popup[data-ending-style] {
+  pointer-events: none;
+}
+.gg-glass-select-popup[data-side="top"],
+.gg-glass-menu-popup[data-side="top"] {
+  transform: translateY(-100%);
+}
+.gg-glass-select-listbox,
+.gg-glass-menu-list {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  border-radius: 14px;
+  scrollbar-width: thin;
+}
+.gg-glass-select-option,
+.gg-glass-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.gg-glass-menu-item {
+  justify-content: flex-start;
+}
+.gg-glass-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.gg-glass-menu-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--gg-primary-dark, #446d9d);
+}
+:root[data-theme="dark"] .gg-glass-menu-icon {
+  color: #9bc0f5;
+}
+.gg-glass-menu-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gg-glass-menu-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.gg-glass-menu-copy small {
+  font-size: 10px;
+  opacity: 0.72;
+  line-height: 1.4;
+}
+.gg-glass-menu-status {
+  padding: 5px 12px;
+  font-size: 10.5px;
+  opacity: 0.72;
+}
+.gg-glass-select-option[data-highlighted],
+.gg-glass-menu-item:hover:not(:disabled),
+.gg-glass-menu-item:focus-visible {
+  background-color: rgba(91, 135, 185, 0.14);
+  outline: none;
+}
+:root[data-theme="dark"] .gg-glass-select-option[data-highlighted],
+:root[data-theme="dark"] .gg-glass-menu-item:hover:not(:disabled),
+:root[data-theme="dark"] .gg-glass-menu-item:focus-visible {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.gg-glass-select-option[data-selected] {
+  color: #365c87;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .gg-glass-select-option[data-selected] {
+  color: #9bc0f5;
+}
+.gg-glass-select-check {
+  flex: none;
+}
+
+/* 6. WebGL2 Physical Controls (<LiquidGlassSwitch> & <LiquidGlassSlider>) */
+.gg-liquid-switch-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+}
+.gg-liquid-switch-button:focus-visible {
+  outline: 2px solid var(--gg-primary);
+  outline-offset: 4px;
+}
+.gg-liquid-switch-track {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  cursor: pointer;
+  touch-action: none;
+}
+.gg-liquid-switch-canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.gg-liquid-slider .gg-range-label {
+  margin-bottom: 4px;
+}
+:root[data-theme="dark"] .gg-range-label {
+  color: #e6eefc;
+  font-weight: 550;
+}
+:root[data-theme="dark"] .gg-range-label output {
+  color: var(--gg-primary-dark);
+}
+.gg-app[data-theme="dark"] .gg-field input,
+.gg-app[data-theme="dark"] .gg-field textarea {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #eaf1fc;
+}
+.gg-app[data-theme="dark"] .gg-field input:focus,
+.gg-app[data-theme="dark"] .gg-field textarea:focus {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(var(--gg-primary-rgb), 0.56);
+}
+.gg-app[data-theme="dark"] .gg-field input::placeholder,
+.gg-app[data-theme="dark"] .gg-field textarea::placeholder {
+  color: #8ea1bf;
+}
+.gg-liquid-slider-track {
+  position: relative;
+  width: 100%;
+  cursor: grab;
+  border-radius: 999px;
+  user-select: none;
+  touch-action: pan-y;
+}
+.gg-liquid-slider-track:active {
+  cursor: grabbing;
+}
+.gg-liquid-slider-track:has(:focus-visible) {
+  outline: 2px solid var(--gg-primary);
+  outline-offset: 4px;
+}
+.gg-liquid-slider-canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.gg-liquid-slider-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* 7. Content Surfaces, Spotlight, Detail Bar & Unclipped Dialogs */
+.gg-shelf,
+.gg-story-panel,
+.gg-film-panel,
+.gg-resources-panel,
+.gg-game-hero {
+  border-radius: 24px;
+}
+.gg-recent-card {
+  border-radius: 18px;
+}
+.gg-spotlight-card {
+  overflow: visible;
+  border-radius: 22px;
+}
+.gg-spotlight-backdrop {
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.gg-game-navigation.has-compact {
+  border-radius: 999px;
+  padding: 6px 12px 6px 8px;
+}
+
+dialog.gg-dialog {
+  padding: 0;
+  overflow: visible;
+  border-radius: 26px;
+  max-height: none;
+}
+.gg-dialog-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 56px);
+  overflow: hidden;
+  border-radius: inherit;
+}
+.gg-dialog-heading {
+  flex-shrink: 0;
+}
+.gg-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 145, 178, 0.35) transparent;
+}
+.gg-dialog-body::-webkit-scrollbar {
+  width: 6px;
+}
+.gg-dialog-body::-webkit-scrollbar-track {
+  background: transparent;
+  margin-bottom: 14px;
+}
+.gg-dialog-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(120, 145, 178, 0.36);
+}
+:root[data-theme="dark"] .gg-dialog-body::-webkit-scrollbar-thumb {
+  background: rgba(210, 224, 248, 0.24);
+}
+@media (max-height: 780px) {
+  dialog.gg-dialog {
+    max-height: none;
+  }
+  .gg-dialog-inner {
+    max-height: calc(100dvh - 35px);
+  }
+}
+
+/* 8. Pointer-Tracked Specular Glass Cards in Game Grid (GPU-light) */
+.gg-collection-card {
+  overflow: hidden;
+  border-radius: 16px;
+  backdrop-filter: blur(12px) saturate(1.18);
+  -webkit-backdrop-filter: blur(12px) saturate(1.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    0 6px 18px rgba(42, 66, 98, 0.05);
+}
+.gg-app[data-theme="dark"] .gg-collection-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 22px rgba(4, 8, 20, 0.3);
+}
+.gg-collection-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--gg-spot-x, 50%) var(--gg-spot-y, 20%),
+    rgba(255, 255, 255, 0.36),
+    rgba(255, 255, 255, 0.06) 45%,
+    transparent 72%
+  );
+  transition: opacity 180ms ease;
+  z-index: 1;
+}
+.gg-app[data-theme="dark"] .gg-collection-card::before {
+  background: radial-gradient(
+    220px circle at var(--gg-spot-x, 50%) var(--gg-spot-y, 20%),
+    rgba(255, 255, 255, 0.16),
+    rgba(var(--gg-primary-rgb), 0.08) 45%,
+    transparent 72%
+  );
+}
+.gg-collection-card:hover::before {
+  opacity: 1;
+}
+.gg-collection-card > * {
+  position: relative;
+  z-index: 2;
+}
+.gg-collection-card > .gg-card-favorite {
+  position: absolute;
+  z-index: 4;
+}
+.gg-collection-card .gg-artwork {
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+/* 9. Accessibility: Reduced Motion & Forced Colors */
+@media (prefers-reduced-motion: reduce) {
+  .gg-collection-card::before {
+    display: none;
+  }
+}
+.gg-app[data-reduce-motion="true"] .gg-collection-card::before {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  [data-glass-host] > canvas,
+  .gg-liquid-switch-button canvas,
+  .gg-liquid-slider canvas {
+    display: none;
+  }
+  .gg-glass-select-trigger,
+  .gg-glass-select-popup,
+  .gg-glass-menu-popup,
+  .gg-lens-highlight {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

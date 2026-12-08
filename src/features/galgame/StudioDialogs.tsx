@@ -33,6 +33,10 @@ import {
   titleFromPath,
   type Appearance,
 } from "./library";
+import { LiquidGlassLens } from "./liquid-glass/LiquidGlassLens";
+import { LiquidGlassSlider } from "./liquid-glass/LiquidGlassSlider";
+import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
+import { LiquidGlassSwitch } from "./liquid-glass/LiquidGlassSwitch";
 import { NOTICE_TEXT, NOTICE_UPDATES, extras, type LibraryGame } from "./model";
 import type { DiscoveredGame } from "./discovery";
 import type { GameMetadata } from "./metadata";
@@ -80,6 +84,7 @@ export function Modal({
       className={["gg-dialog", wide && "gg-dialog-wide"]
         .filter(Boolean)
         .join(" ")}
+      data-glass-host=""
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -96,20 +101,23 @@ export function Modal({
           close();
       }}
     >
-      <header className="gg-dialog-heading">
-        <div>
-          <h2 id={headingId}>{title}</h2>
-          {subtitle && <p id={descriptionId}>{subtitle}</p>}
-        </div>
-        <button
-          className="gg-icon-button"
-          aria-label="关闭对话框"
-          onClick={close}
-        >
-          <XIcon size={20} />
-        </button>
-      </header>
-      <div className="gg-dialog-body">{children}</div>
+      <LiquidGlassSurface variant="dialog" />
+      <div className="gg-dialog-inner">
+        <header className="gg-dialog-heading">
+          <div>
+            <h2 id={headingId}>{title}</h2>
+            {subtitle && <p id={descriptionId}>{subtitle}</p>}
+          </div>
+          <button
+            className="gg-icon-button"
+            aria-label="关闭对话框"
+            onClick={close}
+          >
+            <XIcon size={20} />
+          </button>
+        </header>
+        <div className="gg-dialog-body">{children}</div>
+      </div>
     </dialog>
   );
 }
@@ -140,56 +148,13 @@ export function NoticeDialog({ close }: { close: () => void }) {
       </div>
       <div className="gg-dialog-footer">
         <small>之后可在左下角“展开”菜单中重新查看公告。</small>
-        <button className="gg-button gg-primary" onClick={close}>
+        <button className="gg-button gg-primary" data-glass-host="" onClick={close}>
+          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
           我已了解，进入游戏库
           <ArrowRightIcon size={16} />
         </button>
       </div>
     </Modal>
-  );
-}
-
-function AppearanceRange({
-  id,
-  title,
-  value,
-  max = 100,
-  suffix = "%",
-  note,
-  change,
-}: {
-  id: string;
-  title: string;
-  value: number;
-  max?: number;
-  suffix?: string;
-  note?: string;
-  change: (value: number) => void;
-}) {
-  return (
-    <div className="gg-appearance-range">
-      <label className="gg-range-label" htmlFor={id}>
-        {title}
-        <output htmlFor={id}>
-          {value}
-          {suffix}
-        </output>
-      </label>
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={max}
-        value={value}
-        onChange={(event) => change(Number(event.target.value))}
-        aria-valuetext={`${value}${suffix}`}
-        style={{
-          background: `linear-gradient(to right, var(--gg-primary) ${(value / max) * 100}%, rgba(var(--gg-primary-rgb), .16) ${(value / max) * 100}%)`,
-        }}
-        aria-describedby={note ? `${id}-note` : undefined}
-      />
-      {note && <p id={`${id}-note`}>{note}</p>}
-    </div>
   );
 }
 
@@ -232,34 +197,34 @@ export function AppearanceDialog({
         <div className="gg-appearance-grid">
           <section className="gg-material-sliders" aria-label="透明度与柔焦">
             <h3>调一点光</h3>
-            <AppearanceRange
+            <LiquidGlassSlider
               id="glass-opacity"
               title="玻璃不透明度"
               value={appearance.opacity}
-              change={(opacity) => change({ opacity })}
+              onChange={(opacity) => change({ opacity })}
               note="越低越通透，背景更清晰地透进面板。"
             />
-            <AppearanceRange
+            <LiquidGlassSlider
               id="wallpaper-opacity"
               title="背景不透明度"
               value={appearance.wallpaperOpacity}
-              change={(wallpaperOpacity) => change({ wallpaperOpacity })}
+              onChange={(wallpaperOpacity) => change({ wallpaperOpacity })}
               note="独立调整壁纸显示强度，不影响玻璃设置。"
             />
-            <AppearanceRange
+            <LiquidGlassSlider
               id="content-opacity"
               title="正文底色强度"
               value={appearance.contentOpacity}
-              change={(contentOpacity) => change({ contentOpacity })}
+              onChange={(contentOpacity) => change({ contentOpacity })}
               note="按需给长篇简介增加底色，0% 保持完全通透。"
             />
-            <AppearanceRange
+            <LiquidGlassSlider
               id="glass-blur"
               title="玻璃柔焦"
               value={appearance.blur}
               max={24}
               suffix="px"
-              change={(blur) => change({ blur })}
+              onChange={(blur) => change({ blur })}
             />
           </section>
           <section className="gg-material-personal" aria-label="个性化外观">
@@ -268,7 +233,13 @@ export function AppearanceDialog({
               <MoonStarsIcon size={16} />
               外观模式
             </div>
-            <div className="gg-theme-options" role="group" aria-label="外观模式">
+            <div
+              className="gg-theme-options"
+              role="group"
+              aria-label="外观模式"
+              data-glass-host=""
+            >
+              <LiquidGlassLens value={appearance.themeMode} />
               {(
                 [
                   ["light", "晴昼", SunIcon],
@@ -280,11 +251,21 @@ export function AppearanceDialog({
                   key={value}
                   type="button"
                   aria-pressed={appearance.themeMode === value}
+                  data-glass-option=""
                   className={appearance.themeMode === value ? "selected" : ""}
                   onClick={() => change({ themeMode: value })}
                 >
-                  <Icon size={14} />
-                  {label}
+                  {appearance.themeMode === value && (
+                    <span
+                      className="gg-lens-highlight"
+                      data-glass-highlight=""
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="gg-lens-label">
+                    <Icon size={14} />
+                    {label}
+                  </span>
                 </button>
               ))}
             </div>
@@ -292,7 +273,8 @@ export function AppearanceDialog({
               <PaletteIcon size={16} />
               主题色
             </div>
-            <div className="gg-color-options">
+            <div className="gg-color-options" data-glass-host="">
+              <LiquidGlassLens value={appearance.palette} />
               {(
                 [
                   ["blue", "晴空蓝"],
@@ -303,11 +285,21 @@ export function AppearanceDialog({
                 <button
                   key={value}
                   aria-pressed={appearance.palette === value}
+                  data-glass-option=""
                   className={appearance.palette === value ? "selected" : ""}
                   onClick={() => change({ palette: value })}
                 >
-                  <i data-color={value} />
-                  {label}
+                  {appearance.palette === value && (
+                    <span
+                      className="gg-lens-highlight"
+                      data-glass-highlight=""
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="gg-lens-label">
+                    <i data-color={value} />
+                    {label}
+                  </span>
                 </button>
               ))}
             </div>
@@ -316,40 +308,32 @@ export function AppearanceDialog({
                 <strong>星光微动</strong>
                 <p>让光点慢慢经过。</p>
               </div>
-              <button
-                className={`gg-switch ${appearance.particles ? "on" : ""}`}
-                role="switch"
-                aria-label="星光微动"
-                aria-checked={appearance.particles}
-                onClick={() => change({ particles: !appearance.particles })}
-              >
-                <span />
-              </button>
+              <LiquidGlassSwitch
+                ariaLabel="星光微动"
+                checked={appearance.particles}
+                onChange={(particles) => change({ particles })}
+              />
             </div>
             <div className="gg-setting-row">
               <div>
                 <strong>减少动态效果</strong>
                 <p>静止星光，简化切换与过渡。</p>
               </div>
-              <button
-                className={`gg-switch ${appearance.reduceMotion ? "on" : ""}`}
-                role="switch"
-                aria-label="减少动态效果"
-                aria-checked={appearance.reduceMotion}
-                onClick={() =>
-                  change({ reduceMotion: !appearance.reduceMotion })
-                }
-              >
-                <span />
-              </button>
+              <LiquidGlassSwitch
+                ariaLabel="减少动态效果"
+                checked={appearance.reduceMotion}
+                onChange={(reduceMotion) => change({ reduceMotion })}
+              />
             </div>
             <div className="gg-wallpaper-setting">
               <strong>你的背景</strong>
               <p>PNG、JPG 或 WebP，按原图保存。</p>
               <button
                 className="gg-button gg-secondary"
+                data-glass-host=""
                 onClick={pickWallpaper}
               >
+                <LiquidGlassSurface variant="button" material="clear" pull={false} />
                 <ImageSquareIcon size={17} />
                 更换背景
               </button>
@@ -377,7 +361,8 @@ export function AppearanceDialog({
           <ArrowClockwiseIcon size={16} />
           恢复默认
         </button>
-        <button className="gg-button gg-primary" onClick={close}>
+        <button className="gg-button gg-primary" data-glass-host="" onClick={close}>
+          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
           就这样，很好
           <CheckIcon size={16} />
         </button>
@@ -432,12 +417,14 @@ export function AboutDialog({ close }: { close: () => void }) {
         </a>
         <p>
           免费开源，不附带担保。完整许可见源码中的 LICENSE。游戏资料由 TouchGal
-          官方元数据 API 提供。
+          官方元数据 API 提供；液态玻璃光学引擎采用 MIT 许可的 bilalgursen /
+          liquid-glass 着色器方案。
         </p>
       </div>
       <div className="gg-dialog-footer">
         <small>v{BRAND.version} · GPL-3.0-only</small>
-        <button className="gg-button gg-primary" onClick={close}>
+        <button className="gg-button gg-primary" data-glass-host="" onClick={close}>
+          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
           回到故事里
           <ArrowRightIcon size={16} />
         </button>
@@ -652,6 +639,7 @@ export function AddGameDialog({
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={
               saving ||
               !renderSearch ||
@@ -660,6 +648,7 @@ export function AddGameDialog({
             }
             onClick={() => setSearching(true)}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             <MagnifyingGlassIcon size={17} />
             搜索作品
           </button>
@@ -710,16 +699,20 @@ export function AddGameDialog({
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             onClick={close}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             再等等
           </button>
           <button
             type="submit"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={saving || !title.trim() || !path.trim()}
             aria-busy={saving}
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             {saving ? "添加中…" : "加入我的游戏库"}
             <PlusIcon size={17} />
           </button>
@@ -819,13 +812,16 @@ export function ScanResultsDialog({
       <div className="gg-dialog-footer">
         <button
           className="gg-button gg-secondary"
+          data-glass-host=""
           onClick={close}
           disabled={busy}
         >
+          <LiquidGlassSurface variant="button" material="clear" pull={false} />
           稍后整理
         </button>
         <button
           className="gg-button gg-primary"
+          data-glass-host=""
           disabled={!count || busy}
           onClick={() => {
             const selected = items.filter((item) => item.checked);
@@ -840,6 +836,7 @@ export function ScanResultsDialog({
             });
           }}
         >
+          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
           {busy ? "导入中…" : "导入选中游戏 (" + count + ")"}
           <PlusIcon size={16} />
         </button>

@@ -12,6 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { GameControllerIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { Modal } from "@/features/galgame/StudioDialogs";
+import { LiquidGlassSurface } from "@/features/galgame/liquid-glass/LiquidGlassSurface";
 import { settingsGet, settingsSet } from "@/lib/db";
 import { CLOSE_BEHAVIOR_KEY, normalizeCloseBehavior } from "./close-behavior";
 
@@ -177,26 +178,32 @@ export function CloseBehaviorDialog() {
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={busy}
             onClick={() => setOpen(false)}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             取消
           </button>
           <button
             type="button"
             className="gg-button gg-secondary"
+            data-glass-host=""
             disabled={busy}
             onClick={() => void choose("exit")}
           >
+            <LiquidGlassSurface variant="button" material="clear" pull={false} />
             {runningCount ? "结算并退出" : "直接关闭"}
           </button>
           <button
             type="button"
             className="gg-button gg-primary"
+            data-glass-host=""
             disabled={busy}
             aria-busy={busy}
             onClick={() => void choose("tray")}
           >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
             <TrayArrowDownIcon size={16} />
             缩小至托盘
           </button>
