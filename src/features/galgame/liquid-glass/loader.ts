@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 export type LiquidGlassCore = typeof import("@/lib/liquid-glass/core/bundle");
 
+let supportsWebGL2: boolean | undefined;
 let coreModule: LiquidGlassCore | null = null;
 let loadPromise: Promise<LiquidGlassCore | null> | null = null;
 const listeners = new Set<() => void>();
@@ -23,12 +24,17 @@ export function isLiquidGlassSupported(): boolean {
   ) {
     return false;
   }
+  // Multiple surfaces mount together (twice in StrictMode). Probing a fresh
+  // GL context for each of them can exhaust the WebView context budget.
+  if (supportsWebGL2 !== undefined) return supportsWebGL2;
   try {
     const canvas = document.createElement("canvas");
     const gl =
       canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) ||
       canvas.getContext("webgl2");
-    return Boolean(gl);
+    supportsWebGL2 = Boolean(gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return supportsWebGL2;
   } catch {
     return false;
   }

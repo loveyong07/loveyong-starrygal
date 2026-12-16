@@ -41,19 +41,13 @@ import {
   folderFromPath,
   isGameExecutable,
   listGames,
-  loadAppearance,
-  loadAppearanceWallpaper,
   readPreference,
   clearPreviewCover,
-  clearPreviewWallpaper,
   removeGame,
   resolveThemeMode,
-  savePreviewWallpaper,
-  saveAppearance,
   titleFromPath,
   updateGame,
   writePreference,
-  type Appearance,
 } from "./library";
 import {
   CONTACT_URL,
@@ -112,10 +106,15 @@ import {
 } from "./liquid-glass/LiquidGlassMenu";
 import { LiquidGlassSurface } from "./liquid-glass/LiquidGlassSurface";
 import GamePage from "./GamePage";
-import LibraryView, { type LibrarySort } from "./LibraryView";
+import { moveGlassSelection, useReducedMotion } from "./studio-motion";
+import { latestVisit } from "./studio-interactions";
+import LibraryView, { LibraryCommands, type LibrarySort } from "./LibraryView";
+import { useStudioAppearance } from "./useStudioAppearance";
 import "./galgame.css";
 import "./studio.css";
 import "./liquid-glass.css";
+import "./aurora.css";
+import "./wallpaper.css";
 
 type ModalKind =
   | "add"
@@ -206,11 +205,8 @@ export default function GalgameApp() {
   );
   const [updateCheckStatus, setUpdateCheckStatus] =
     useState<UpdateCheckStatus>("idle");
-  const [appearance, setAppearance] = useState(loadAppearance);
-  const appearanceRef = useRef(appearance);
-  useLayoutEffect(() => {
-    appearanceRef.current = appearance;
-  }, [appearance]);
+  const { appearance, adjustAppearance, background, wallpaperUrl, wallpaper } =
+    useStudioAppearance();
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [scanKind, setScanKind] = useState<"automatic" | "folder">("automatic");
@@ -239,7 +235,6 @@ export default function GalgameApp() {
   const [metadataTaskError, setMetadataTaskError] = useState(false);
   const metadataBatchController = useRef<AbortController | null>(null);
   const folderPicker = useRef<HTMLInputElement>(null);
-  const wallpaperPicker = useRef<HTMLInputElement>(null);
   const firstScanStarted = useRef(false);
   const metadataKeys = useRef(new Set<string>());
   const updateCheckRequest = useRef<Promise<LatestRelease | null> | null>(null);
@@ -439,21 +434,6 @@ export default function GalgameApp() {
       .catch(() => {
         if (active) setSourceReady(true);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
-  useEffect(() => {
-    let active = true;
-    void loadAppearanceWallpaper().then((wallpaper) => {
-      if (active && wallpaper) {
-        setAppearance((current) =>
-          current.wallpaper.startsWith("blob:")
-            ? current
-            : { ...current, wallpaper },
-        );
-      }
-    });
     return () => {
       active = false;
     };
@@ -670,17 +650,6 @@ export default function GalgameApp() {
     setModal(null);
     setNoticeReady(true);
   }
-  function adjustAppearance(patch: Partial<Appearance>) {
-    const next = { ...appearanceRef.current, ...patch };
-    try {
-      saveAppearance(next);
-      appearanceRef.current = next;
-      setAppearance(next);
-      if (patch.wallpaper === "") void clearPreviewWallpaper().catch(() => {});
-    } catch {
-      setToast("设置未能保存，请重试。");
-    }
-  }
   async function openGame(item: LibraryGame) {
     if (detailId === null) lastLibraryPath.current = pathname;
     try {
@@ -886,17 +855,24 @@ export default function GalgameApp() {
     if (folderPicker.current) folderPicker.current.value = "";
   }
 
-  const favorites = games.filter((item) => item.favorite);
+  // Keep the shelves and the recent tiles on the same clock, including
+  // timestamps from Steam with a different UTC offset. Once per library edit,
+  // not once per animation, search keypress or glass slider step.
+  const { shelves, visits } = useMemo(() => {
+    const visits = new Map(games.map((game) => [game.id, latestVisit(game)]));
+    return {
+      visits,
+      shelves: {
+        library: games,
+        favorites: games.filter((game) => game.favorite),
+        recent: games.filter((game) => visits.get(game.id)),
+        completed: games.filter((game) => game.status === "completed"),
+      },
+    };
+  }, [games]);
+  const routeGames = shelves[route];
   const normalizedQuery = normalizeGameTitle(query);
-  const routeGames =
-    route === "favorites"
-      ? favorites
-      : route === "recent"
-        ? games.filter((item) => item.visitedAt || item.lastPlayedAt)
-        : route === "completed"
-          ? games.filter((item) => item.status === "completed")
-          : games;
-  const displayed = routeGames
+  const displayed = useMemo(() => routeGames
     .filter(
       (item) =>
         (filter === "all" || item.status === filter) &&
@@ -915,13 +891,16 @@ export default function GalgameApp() {
         : sort === "time"
           ? b.playTimeSeconds - a.playTimeSeconds
           : sort === "recent"
-            ? (b.visitedAt || b.lastPlayedAt || "").localeCompare(
-                a.visitedAt || a.lastPlayedAt || "",
-              )
+            ? (visits.get(b.id) ?? 0) - (visits.get(a.id) ?? 0)
             : b.createdAt.localeCompare(a.createdAt),
-    );
+    ), [routeGames, filter, normalizedQuery, sort, visits]);
   const iconProps = { size: 20, weight: "regular" as const };
   const resolvedTheme = resolveThemeMode(appearance.themeMode, prefersDark);
+  const systemStill = useReducedMotion();
+  const effectiveAppearance = useMemo(() =>
+    systemStill && !appearance.reduceMotion ? { ...appearance, reduceMotion: true } : appearance,
+    [appearance, systemStill],
+  );
   useEffect(() => {
     if (
       typeof window === "undefined" ||
@@ -947,8 +926,7 @@ export default function GalgameApp() {
     "--gg-blur": appearance.blur + "px",
     "--gg-wallpaper-opacity": appearance.wallpaperOpacity / 100,
     "--gg-content-alpha": appearance.contentOpacity / 100,
-    "--gg-wallpaper":
-      'url("' + (appearance.wallpaper || BRAND.wallpaper) + '")',
+    "--gg-wallpaper": wallpaperUrl ? `url("${wallpaperUrl}")` : "none",
   } as CSSProperties;
 
   const utilityMenuItems: GlassMenuItem[] = [
@@ -1009,20 +987,19 @@ export default function GalgameApp() {
     },
   ];
 
-  const completedCount = games.filter((item) => item.status === "completed").length;
-
   return (
-    <LiquidGlassProvider appearance={appearance} theme={resolvedTheme}>
+    <LiquidGlassProvider appearance={effectiveAppearance} theme={resolvedTheme} wallpaperUrl={wallpaperUrl}>
     <div
       className="gg-app"
       data-theme={resolvedTheme}
+      data-background={background}
       data-palette={appearance.palette}
-      data-reduce-motion={appearance.reduceMotion}
+      data-reduce-motion={effectiveAppearance.reduceMotion}
       style={style}
     >
       <div className="gg-wallpaper" aria-hidden="true" />
       <div className="gg-wallpaper-scrim" aria-hidden="true" />
-      {appearance.particles && !appearance.reduceMotion && (
+      {appearance.particles && !effectiveAppearance.reduceMotion && (
         <div className="gg-particles" aria-hidden="true">
           {Array.from({ length: 10 }, (_, i) => (
             <SparkleIcon
@@ -1040,10 +1017,24 @@ export default function GalgameApp() {
       )}
       {desktop && <DesktopSync />}
       <aside className="gg-sidebar gg-glass" data-glass-host="">
-        <LiquidGlassSurface variant="sidebar" />
+        <LiquidGlassSurface
+          variant="sidebar"
+          optics={
+            background === "white" && resolvedTheme === "light"
+              ? {
+                  outlineAlpha: 0.045,
+                  refraction: 0.35,
+                  rim: 0.51,
+                  reflection: 0.16,
+                  shadow: 0.15,
+                }
+              : undefined
+          }
+        />
         <NavLink
           to="/library"
           className="gg-brand"
+          title={BRAND.name + " 游戏库"}
           aria-label={BRAND.name + " 游戏库"}
         >
           <span className="gg-brand-icon">
@@ -1055,11 +1046,12 @@ export default function GalgameApp() {
           </span>
         </NavLink>
         <div className="gg-nav-caption">我的收藏</div>
-        <nav className="gg-navigation" aria-label="主导航" data-glass-host="">
+        <nav className="gg-navigation" aria-label="主导航" onKeyDown={moveGlassSelection} data-glass-host="">
           <LiquidGlassLens value={route} />
           <NavLink
             to="/library"
             end
+            title="游戏库"
             aria-label="游戏库"
             data-glass-option=""
             className={route === "library" ? "active" : ""}
@@ -1075,6 +1067,7 @@ export default function GalgameApp() {
           </NavLink>
           <NavLink
             to="/favorites"
+            title="心动收藏"
             aria-label="心动收藏"
             data-glass-option=""
             className={route === "favorites" ? "active" : ""}
@@ -1085,11 +1078,12 @@ export default function GalgameApp() {
             <span className="gg-lens-label">
               <HeartIcon {...iconProps} />
               <span>心动收藏</span>
-              <small>{favorites.length}</small>
+              <small>{shelves.favorites.length}</small>
             </span>
           </NavLink>
           <NavLink
             to="/recent"
+            title="最近游玩"
             aria-label="最近游玩"
             data-glass-option=""
             className={route === "recent" ? "active" : ""}
@@ -1100,10 +1094,12 @@ export default function GalgameApp() {
             <span className="gg-lens-label">
               <ClockCounterClockwiseIcon {...iconProps} />
               <span>最近游玩</span>
+              <small>{shelves.recent.length}</small>
             </span>
           </NavLink>
           <NavLink
             to="/completed"
+            title="已通关"
             aria-label="已通关"
             data-glass-option=""
             className={route === "completed" ? "active" : ""}
@@ -1114,13 +1110,13 @@ export default function GalgameApp() {
             <span className="gg-lens-label">
               <CheckCircleIcon {...iconProps} />
               <span>已通关</span>
-              <small>{completedCount}</small>
+              <small>{shelves.completed.length}</small>
             </span>
           </NavLink>
         </nav>
         <div className="gg-sidebar-spacer" />
         <details className="gg-sidebar-resources">
-          <summary>
+          <summary aria-label="探索与资源" title="探索与资源">
             <DownloadSimpleIcon size={18} />
             <span>探索与资源</span>
             <CaretDownIcon size={13} />
@@ -1144,11 +1140,11 @@ export default function GalgameApp() {
           </div>
         </details>
         <div className="gg-sidebar-settings">
-          <button onClick={() => setModal("appearance")}>
+          <button aria-label="外观与玻璃" title="外观与玻璃" onClick={() => setModal("appearance")}>
             <PaletteIcon size={19} />
             <span>外观与玻璃</span>
           </button>
-          <button onClick={() => setModal("source")}>
+          <button aria-label="资料设置" title="资料设置" onClick={() => setModal("source")}>
             <SlidersHorizontalIcon size={19} />
             <span>资料设置</span>
           </button>
@@ -1162,6 +1158,7 @@ export default function GalgameApp() {
               </>
             }
             menuAriaLabel="更多操作"
+            triggerAriaLabel="更多"
             align="left"
             preferredSide="top"
             minWidth={196}
@@ -1169,9 +1166,6 @@ export default function GalgameApp() {
           />
         </div>
         <div className="gg-sidebar-foot">
-          <span>
-            StarryGal <small>v{BRAND.version}</small>
-          </span>
           <button
             className="gg-about-button"
             aria-label="关于项目"
@@ -1186,30 +1180,18 @@ export default function GalgameApp() {
       <div className="gg-workspace">
         <header className="gg-topbar" data-tauri-drag-region data-glass-host="">
           <LiquidGlassSurface variant="topbar" />
-          <div className="gg-breadcrumb" data-tauri-drag-region>
-            <BooksIcon size={17} />
-            <strong data-tauri-drag-region>
-              {game
-                ? game.title
-                : route === "favorites"
-                  ? "心动收藏"
-                  : route === "recent"
-                    ? "最近游玩"
-                    : route === "completed"
-                      ? "已通关"
-                      : "游戏库"}
-            </strong>
-          </div>
-          <label className="gg-command-search" data-glass-host="">
+          <div className="gg-command-search" role="search" data-glass-host="">
             <LiquidGlassSurface
               variant="input"
               droplet={query ? "apart" : "merged"}
             />
-            <MagnifyingGlassIcon size={18} />
+            <label htmlFor="gg-library-search" aria-label="搜索游戏"><MagnifyingGlassIcon size={18} /></label>
             <input
+              id="gg-library-search"
               ref={searchInput}
               aria-label="搜索游戏"
-              placeholder="搜索游戏、会社或标签…"
+              placeholder="搜索游戏、会社或标签"
+              aria-keyshortcuts="Control+k Meta+k"
               value={query}
               onChange={(event) => {
                 if (detailId !== null) navigate(lastLibraryPath.current);
@@ -1237,12 +1219,17 @@ export default function GalgameApp() {
             >
               <XIcon size={14} />
             </button>
-          </label>
+          </div>
+          <div className="gg-title-drag" data-tauri-drag-region />
           <div className="gg-topbar-actions">
-            <span className="gg-local-badge">
-              <span />
-              本地游戏库
-            </span>
+            {detailId === null && (
+              <LibraryCommands
+                add={() => setModal("add")}
+                scan={() => void automaticScan()}
+                scanFolder={() => void importFolder()}
+                busy={busy}
+              />
+            )}
             {latestRelease && updateCheckStatus === "available" && (
               <ExternalLink
                 className="gg-update-badge"
@@ -1260,7 +1247,12 @@ export default function GalgameApp() {
         </header>
         <main
           ref={main}
+          aria-label={detailId === null ? "浏览游戏库" : "游戏详情"}
+          tabIndex={-1}
           onScroll={(event) => {
+            const pane = event.currentTarget;
+            pane.parentElement?.toggleAttribute("data-scrolled", pane.scrollTop > 8);
+            pane.parentElement?.toggleAttribute("data-deep", pane.scrollTop > pane.clientHeight * 0.8);
             if (detailId === null)
               libraryScroll.current[route] = event.currentTarget.scrollTop;
           }}
@@ -1446,19 +1438,24 @@ export default function GalgameApp() {
               launch={(item) => void startGame(item)}
               favorite={(item) => void toggleFavorite(item)}
               add={() => setModal("add")}
-              scan={() => void automaticScan()}
               scanFolder={() => void importFolder()}
               completeMetadata={() => void completeLibraryMetadata()}
               refresh={() => void refresh()}
             />
           )}
-          <footer className="gg-page-footer">
-            <span>
-              <SparkleIcon size={9} weight="fill" />
-              慢慢收藏，慢慢喜欢。
-            </span>
-          </footer>
         </main>
+        <button
+          type="button"
+          className="gg-back-to-top"
+          aria-label="返回顶部"
+          title="返回顶部"
+          onClick={() => {
+            main.current?.focus({ preventScroll: true });
+            main.current?.scrollTo({ top: 0, behavior: effectiveAppearance.reduceMotion ? "instant" : "smooth" });
+          }}
+        >
+          <CaretDownIcon size={19} weight="bold" />
+        </button>
       </div>
 
       <input
@@ -1468,27 +1465,6 @@ export default function GalgameApp() {
         {...{ webkitdirectory: "" }}
         hidden
         onChange={(event) => void browserFolder(event.target.files)}
-      />
-      <input
-        ref={wallpaperPicker}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-            setToast("请选择 PNG、JPG 或 WebP 图片。");
-            event.target.value = "";
-            return;
-          }
-          void savePreviewWallpaper(file)
-            .then((wallpaper) => adjustAppearance({ wallpaper }))
-            .catch(() =>
-              setToast("背景图片保存失败，请检查本地可用空间后重试。"),
-            );
-          event.target.value = "";
-        }}
       />
       {modal === "notice" && (
         <NoticeDialog close={() => void acknowledgeNotice()} />
@@ -1523,7 +1499,7 @@ export default function GalgameApp() {
           appearance={appearance}
           change={adjustAppearance}
           close={() => setModal(null)}
-          pickWallpaper={() => wallpaperPicker.current?.click()}
+          wallpaper={wallpaper}
         />
       )}
       {modal === "source" && (

@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import {
   defaultAppearance,
   normalizeAppearance,
+  WALLPAPER_REF,
   type Appearance,
 } from "./appearance";
 import {
@@ -40,7 +41,6 @@ const EXTRA_PREFIX = "opengal.game.";
 const MEDIA_DB = "starrygal.preview.media.v1";
 const MEDIA_STORE = "assets";
 const COVER_REF = "preview-media://cover/";
-const WALLPAPER_REF = "preview-media://wallpaper";
 
 let mediaDatabase: Promise<IDBDatabase> | null = null;
 const mediaObjectUrls = new Map<string, string>();
@@ -175,17 +175,6 @@ async function optimizeWallpaperBlob(image: Blob): Promise<Blob> {
   }
 }
 
-export async function savePreviewWallpaper(image: Blob): Promise<string> {
-  const optimized = await optimizeWallpaperBlob(image);
-  await writeMedia("wallpaper", optimized);
-  return mediaUrl("wallpaper", optimized);
-}
-
-export async function clearPreviewWallpaper(): Promise<void> {
-  await deleteMedia("wallpaper");
-  revokeMediaUrl("wallpaper");
-}
-
 export {
   defaultAppearance,
   resolveThemeMode,
@@ -195,54 +184,124 @@ export {
 
 export function loadAppearance(): Appearance {
   try {
-    return normalizeAppearance(
-      JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"),
-    );
+    const raw = localStorage.getItem(PREFS_KEY);
+    return normalizeAppearance(raw === null ? null : JSON.parse(raw));
   } catch {
     return { ...defaultAppearance };
   }
 }
-export function saveAppearance(value: Appearance) {
-  localStorage.setItem(
-    PREFS_KEY,
-    JSON.stringify({
-      ...value,
-      wallpaper: value.wallpaper.startsWith("blob:")
-        ? WALLPAPER_REF
-        : value.wallpaper,
-    }),
-  );
+
+// Only replace explicitly changed properties. Old clients, experimental builds
+// and newer clients may have fields this build doesn't understand.
+function mergeRecord(raw: string | null, patch: object): string {
+  const previous: unknown = raw === null ? {} : JSON.parse(raw);
+  if (!previous || typeof previous !== "object" || Array.isArray(previous))
+    throw new Error("已有设置格式异常，未覆盖原记录。");
+  return JSON.stringify({ ...previous, ...patch });
 }
 
-export async function loadAppearanceWallpaper(): Promise<string> {
-  let saved: Record<string, unknown>;
+export function saveAppearance(patch: Partial<Appearance>): Appearance {
+  const raw = localStorage.getItem(PREFS_KEY);
+  // The upload transaction owns the durable wallpaper reference. An ordinary
+  // style patch (including "reset") must never clear it or persist a blob URL.
+  const { wallpaper: _wallpaper, ...style } = patch;
+  const saved = mergeRecord(
+    raw,
+    raw === null ? { ...defaultAppearance, ...style } : style,
+  );
+  localStorage.setItem(PREFS_KEY, saved);
+  return normalizeAppearance(JSON.parse(saved));
+}
+
+async function checkWallpaper(url: string): Promise<void> {
+  const preview = new Image();
+  preview.src = url;
+  await preview.decode();
+}
+
+export async function loadAppearanceWallpaper(value: string): Promise<string> {
+  if (!value) return "";
   try {
-    saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-  } catch {
-    return "";
-  }
-  const value = saved.wallpaper;
-  if (value === WALLPAPER_REF) {
-    const blob = await readMedia("wallpaper").catch(() => undefined);
-    return blob ? mediaUrl("wallpaper", blob) : "";
-  }
-  if (
-    typeof value !== "string" ||
-    !/^data:image\/(png|jpeg|webp);base64,/.test(value)
-  )
-    return "";
-  try {
-    const blob = await fetch(value).then((response) => response.blob());
-    await writeMedia("wallpaper", blob);
-    localStorage.setItem(
-      PREFS_KEY,
-      JSON.stringify({ ...saved, wallpaper: WALLPAPER_REF }),
-    );
-    return mediaUrl("wallpaper", blob);
-  } catch {
+    if (value === WALLPAPER_REF) {
+      const blob = await readMedia("wallpaper");
+      if (!blob) return "";
+      const url = mediaUrl("wallpaper", blob);
+      await checkWallpaper(url);
+      return url;
+    }
+    // Read legacy data URLs in place. Never rewrite a preference on launch:
+    // an asynchronous migration could undo a more recent slider or mode change.
+    if (normalizeAppearance({ wallpaper: value }).wallpaper !== value)
+      return "";
+    await checkWallpaper(value);
     return value;
+  } catch {
+    return "";
   }
 }
+
+export async function savePreviewWallpaper(image: Blob): Promise<string> {
+  if (
+    !image.size ||
+    !["image/png", "image/jpeg", "image/webp"].includes(image.type)
+  )
+    throw new Error("请选择有效的 PNG、JPG 或 WebP 图片。");
+
+  const optimized = await optimizeWallpaperBlob(image);
+  const url = URL.createObjectURL(optimized);
+  try {
+    // A file extension and MIME type do not establish that the image decodes.
+    // Never overwrite a valid cached wallpaper with a corrupt upload.
+    await checkWallpaper(url);
+    const db = await openMediaDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, "readwrite");
+      const put = tx.objectStore(MEDIA_STORE).put(optimized, "wallpaper");
+      let previous: string | null;
+      let written: string | undefined;
+      // Keep the write abortable until localStorage accepts the reference.
+      put.onsuccess = () => {
+        try {
+          previous = localStorage.getItem(PREFS_KEY);
+          const next = mergeRecord(previous, {
+            backgroundMode: "custom",
+            wallpaper: WALLPAPER_REF,
+          });
+          localStorage.setItem(PREFS_KEY, next);
+          written = next;
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      };
+      tx.onabort = () => {
+        // A late disk/quota failure may happen after the put succeeded.
+        // Roll back only our own write, never a newer change from another tab.
+        try {
+          if (
+            written !== undefined &&
+            localStorage.getItem(PREFS_KEY) === written
+          ) {
+            if (previous === null) localStorage.removeItem(PREFS_KEY);
+            else localStorage.setItem(PREFS_KEY, previous);
+          }
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        reject(tx.error || new Error("图片保存失败。"));
+      };
+      tx.oncomplete = () => resolve();
+    });
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+  revokeMediaUrl("wallpaper");
+  mediaObjectUrls.set("wallpaper", url);
+  return url;
+}
+
 export async function readPreference(key: string): Promise<string | null> {
   if (desktop) return settingsGet("opengal." + key);
   try {
@@ -271,69 +330,77 @@ function normalizeGame(game: Game, value: unknown = game): LibraryGame {
   };
   return { ...normalized, status: statusOf(normalized) };
 }
-function readPreview(): LibraryGame[] {
-  try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem(LIBRARY_KEY) || "[]",
-    );
-    if (!Array.isArray(value)) return [];
-    return value
-      .filter(
-        (g): g is Game =>
-          g &&
-          typeof g.id === "number" &&
-          typeof g.title === "string" &&
-          typeof g.installPath === "string",
-      )
-      .map((game) => normalizeGame(game));
-  } catch {
-    return [];
-  }
+// Keep unknown records opaque. Opening a future/partially damaged library
+// must not turn the next edit into "replace everything with visible games".
+function readPreviewRows(): unknown[] {
+  const raw = localStorage.getItem(LIBRARY_KEY);
+  const rows: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(rows)) throw new Error("游戏库格式异常，未覆盖原记录。");
+  return rows;
 }
-function writePreview(games: LibraryGame[]) {
-  localStorage.setItem(
-    LIBRARY_KEY,
-    JSON.stringify(
-      games.map((game) => ({
-        ...game,
-        ...(game.customCoverPath?.startsWith("blob:")
-          ? { customCoverPath: COVER_REF + game.id }
-          : {}),
-      })),
-    ),
+
+function isPreviewGame(value: unknown): value is Game {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<Game>;
+  return (
+    typeof item.id === "number" &&
+    typeof item.title === "string" &&
+    typeof item.installPath === "string"
   );
+}
+
+function savePreviewGame(game: LibraryGame, patch?: Patch) {
+  const rows = readPreviewRows();
+  const stored = {
+    ...game,
+    ...(game.customCoverPath?.startsWith("blob:")
+      ? { customCoverPath: COVER_REF + game.id }
+      : {}),
+  };
+  if (!patch) {
+    if (rows.some((row) => (row as { id?: unknown } | null)?.id === game.id))
+      throw new Error("游戏编号已存在，请重新载入游戏库。");
+    rows.push(stored);
+  } else {
+    const index = rows.findIndex(
+      (row) => isPreviewGame(row) && row.id === game.id,
+    );
+    const previous = rows[index];
+    if (!isPreviewGame(previous)) throw new Error("这部游戏已不在游戏库中。");
+    const changes = Object.fromEntries(
+      Object.entries(stored).filter(
+        ([key]) =>
+          key === "updatedAt" ||
+          Object.prototype.hasOwnProperty.call(patch, key),
+      ),
+    );
+    rows[index] = { ...previous, ...changes };
+  }
+  localStorage.setItem(LIBRARY_KEY, JSON.stringify(rows));
 }
 
 async function hydratePreviewMedia(
   games: LibraryGame[],
 ): Promise<LibraryGame[]> {
-  let migrated = false;
-  const hydrated = await Promise.all(
+  // Inline 0.x covers already render via coverSrc. Don't migrate or rewrite
+  // the entire library (including unknown records) as a side effect of reading.
+  return Promise.all(
     games.map(async (game) => {
-      const path = game.customCoverPath;
-      if (typeof path !== "string") return game;
+      if (game.customCoverPath !== COVER_REF + game.id) return game;
       const key = `cover:${game.id}`;
-      if (path === COVER_REF + game.id) {
-        const blob = await readMedia(key).catch(() => undefined);
-        return blob ? { ...game, customCoverPath: mediaUrl(key, blob) } : game;
-      }
-      if (!/^data:image\//.test(path)) return game;
-      try {
-        const blob = await fetch(path).then((response) => response.blob());
-        await writeMedia(key, blob);
-        migrated = true;
-        return { ...game, customCoverPath: mediaUrl(key, blob) };
-      } catch {
-        return game;
-      }
+      const blob = await readMedia(key).catch(() => undefined);
+      return blob ? { ...game, customCoverPath: mediaUrl(key, blob) } : game;
     }),
   );
-  if (migrated) writePreview(hydrated);
-  return hydrated;
 }
 
 export async function listGames(): Promise<LibraryGame[]> {
-  if (!desktop) return hydratePreviewMedia(readPreview());
+  if (!desktop)
+    return hydratePreviewMedia(
+      readPreviewRows()
+        .filter(isPreviewGame)
+        .map((game) => normalizeGame(game)),
+    );
   const [games, links, tags, settings] = await Promise.all([
     gamesList(),
     gamesTagsGet(),
@@ -413,7 +480,13 @@ export async function addGame(input: Input): Promise<LibraryGame> {
   }
   const now = new Date().toISOString();
   const game: Game = {
-    id: Math.max(0, ...existing.map((g) => g.id)) + 1,
+    id:
+      readPreviewRows().reduce<number>((max, row) => {
+        const id = (row as { id?: unknown } | null)?.id;
+        return typeof id === "number" && Number.isSafeInteger(id)
+          ? Math.max(max, id)
+          : max;
+      }, 0) + 1,
     title,
     originalTitle: input.originalTitle || null,
     developer: input.developer || null,
@@ -437,7 +510,7 @@ export async function addGame(input: Input): Promise<LibraryGame> {
     updatedAt: now,
   };
   const complete = normalizeGame(game, extra);
-  writePreview([...existing, complete]);
+  savePreviewGame(complete);
   return complete;
 }
 
@@ -466,20 +539,32 @@ export async function updateGame(
       communityRatingCount: _communityRatingCount,
       ...core
     } = patch;
+    // A visit, favorite or title change must not reset unrelated metadata
+    // saved by an older launcher (notably Steam IDs and personal cover paths).
+    const extraPatch = Object.fromEntries(
+      Object.entries(nextExtra).filter(([key]) =>
+        Object.prototype.hasOwnProperty.call(patch, key),
+      ),
+    );
+    const settingsKey = EXTRA_PREFIX + id;
+    const updatedSettings = Object.keys(extraPatch).length
+      ? mergeRecord(await settingsGet(settingsKey), extraPatch)
+      : null;
     const game = await gameUpdate(id, {
       ...core,
       ...(tags !== undefined
         ? { tags: [], tagNames: normalizeTags(tags) }
         : {}),
     });
-    await settingsSet(EXTRA_PREFIX + id, JSON.stringify(nextExtra));
+    if (updatedSettings !== null)
+      await settingsSet(settingsKey, updatedSettings);
     return normalizeGame(game, nextExtra);
   }
   const updated = normalizeGame(
     { ...original, ...patch, updatedAt: new Date().toISOString() },
     nextExtra,
   );
-  writePreview(games.map((game) => (game.id === id ? updated : game)));
+  savePreviewGame(updated, patch);
   return updated;
 }
 
@@ -488,7 +573,10 @@ export async function removeGame(id: number) {
     await gameDelete(id);
     await settingsDelete(EXTRA_PREFIX + id).catch(() => {});
   } else {
-    writePreview((await listGames()).filter((game) => game.id !== id));
+    const rows = readPreviewRows().filter(
+      (row) => !isPreviewGame(row) || row.id !== id,
+    );
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(rows));
     await clearPreviewCover(id).catch(() => {});
   }
 }

@@ -1,0 +1,82 @@
+/* Keep the first-run notice readable over white, artwork and dark glass. */
+.gg-dialog[data-glass-ready] .gg-dialog-inner:has(.gg-release-sheet) {
+  background-color: rgba(var(--gg-base), calc(0.32 + 0.2 * var(--gg-alpha)));
+}
+:root[data-theme="dark"]
+  .gg-dialog[data-glass-ready]
+  .gg-dialog-inner:has(.gg-release-sheet) {
+  background-color: rgba(var(--gg-base), calc(0.5 + 0.2 * var(--gg-alpha)));
+}
+.gg-release-intro {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.gg-release-intro img {
+  flex: none;
+  border-radius: 21px;
+  box-shadow: 0 4px 15px rgba(var(--gg-primary-rgb), 0.12);
+}
+.gg-release-intro .gg-notice-title {
+  text-align: left;
+  color: var(--gg-ink);
+  font-size: 19px;
+}
+.gg-release-intro .gg-notice-text {
+  color: var(--gg-muted);
+  padding: 6px 0 0;
+  line-height: 1.75;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.gg-release-sheet .gg-notice-updates {
+  padding: 18px 20px;
+  margin-top: 22px;
+  border: 1px solid var(--gg-line);
+  border-radius: 17px;
+  color: var(--gg-ink);
+  font-size: 13px;
+  line-height: 1.75;
+}
+.gg-release-sheet .gg-notice-updates h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.gg-release-sheet .gg-notice-updates h3 small {
+  color: var(--gg-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gg-release-sheet .gg-notice-updates ul {
+  list-style: disc;
+  margin-top: 12px;
+}
+.gg-release-sheet .gg-notice-updates li::marker {
+  color: var(--gg-primary);
+}
+.gg-release-sheet .gg-notice-license,
+.gg-release-sheet .gg-dialog-footer > small {
+  color: var(--gg-muted);
+  font-size: 12px;
+}
+.gg-release-sheet .gg-notice-license {
+  margin-top: 16px;
+}
+@media (max-width: 560px) {
+  .gg-release-intro img {
+    display: none;
+  }
+  .gg-release-sheet .gg-dialog-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .gg-release-sheet .gg-dialog-footer > small {
+    margin: auto;
+    text-align: center;
+  }
+}

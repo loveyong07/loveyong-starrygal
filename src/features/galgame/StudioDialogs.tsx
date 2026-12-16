@@ -15,7 +15,6 @@ import {
   DesktopIcon,
   FolderOpenIcon,
   GithubLogoIcon,
-  ImageSquareIcon,
   MagnifyingGlassIcon,
   MoonStarsIcon,
   PaletteIcon,
@@ -24,10 +23,12 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { BRAND } from "@/lib/brand";
-import { GLASS_PRESETS } from "./appearance";
+import { GLASS_PRESETS, resetAppearance } from "./appearance";
+import { WallpaperChoices } from "./WallpaperChoices";
+import { moveGlassSelection } from "./studio-motion";
+import type { WallpaperControls } from "./useStudioAppearance";
 import {
   addGame,
-  defaultAppearance,
   desktop,
   folderFromPath,
   titleFromPath,
@@ -40,6 +41,7 @@ import { LiquidGlassSwitch } from "./liquid-glass/LiquidGlassSwitch";
 import { NOTICE_TEXT, NOTICE_UPDATES, extras, type LibraryGame } from "./model";
 import type { DiscoveredGame } from "./discovery";
 import type { GameMetadata } from "./metadata";
+import "./notice.css";
 
 export function Modal({
   title,
@@ -124,35 +126,42 @@ export function Modal({
 
 export function NoticeDialog({ close }: { close: () => void }) {
   return (
-    <Modal
-      title="公告"
-      subtitle={BRAND.name + " · 欢迎来到你的故事收藏馆"}
-      close={close}
-    >
-      <div className="gg-notice-symbol">
-        <img src={BRAND.icon} alt="StarryGal" />
-      </div>
-      <p className="gg-notice-title">让喜欢的故事，自由相遇。</p>
-      <p className="gg-notice-text">{NOTICE_TEXT}</p>
-      <section className="gg-notice-updates">
-        <h3>本次更新 · v{BRAND.version}</h3>
-        <ul>
-          {NOTICE_UPDATES.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </section>
-      <div className="gg-notice-license">
-        <CheckIcon size={16} />
-        GPL-3.0-only · 完全开源 · 免费使用
-      </div>
-      <div className="gg-dialog-footer">
-        <small>之后可在左下角“展开”菜单中重新查看公告。</small>
-        <button className="gg-button gg-primary" data-glass-host="" onClick={close}>
-          <LiquidGlassSurface variant="button" material="tinted" pull={false} />
-          我已了解，进入游戏库
-          <ArrowRightIcon size={16} />
-        </button>
+    <Modal title="公告" close={close}>
+      <div className="gg-release-sheet">
+        <div className="gg-release-intro">
+          <img src={BRAND.icon} alt={BRAND.name} width={74} height={74} />
+          <div>
+            <p className="gg-notice-title">让喜欢的故事，自由相遇。</p>
+            <p className="gg-notice-text">{NOTICE_TEXT}</p>
+          </div>
+        </div>
+        <section className="gg-notice-updates">
+          <h3>
+            {BRAND.version.includes("-") ? "重大更新预览" : "本次更新"}
+            <small>v{BRAND.version}</small>
+          </h3>
+          <ul>
+            {NOTICE_UPDATES.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </section>
+        <div className="gg-notice-license">
+          <CheckIcon size={16} aria-hidden="true" />
+          GPL-3.0-only · 完全开源 · 免费使用
+        </div>
+        <div className="gg-dialog-footer">
+          <small>可在「更多 → 公告」中重新查看。</small>
+          <button
+            className="gg-button gg-primary"
+            data-glass-host=""
+            onClick={close}
+          >
+            <LiquidGlassSurface variant="button" material="tinted" pull={false} />
+            我已了解，进入游戏库
+            <ArrowRightIcon size={16} />
+          </button>
+        </div>
       </div>
     </Modal>
   );
@@ -162,21 +171,31 @@ export function AppearanceDialog({
   appearance,
   change,
   close,
-  pickWallpaper,
+  wallpaper,
 }: {
   appearance: Appearance;
   change: (value: Partial<Appearance>) => void;
   close: () => void;
-  pickWallpaper: () => void;
+  wallpaper: WallpaperControls;
 }) {
+  // Re-measure a traveling selection if the single-column breakpoint is
+  // crossed mid-swipe; the in-flight canvas still has its old dimensions.
+  const [compact, setCompact] = useState(() => window.innerWidth <= 780);
+  useEffect(() => {
+    const layout = window.matchMedia("(max-width: 780px)");
+    const changed = () => setCompact(layout.matches);
+    layout.addEventListener("change", changed);
+    return () => layout.removeEventListener("change", changed);
+  }, []);
   return (
-    <Modal
-      title="外观与玻璃"
-      subtitle="让光透进来。每一处透明，都由你决定。"
-      close={close}
-      wide
-    >
+    <Modal title="外观与玻璃" close={close} wide>
       <div className="gg-appearance-controls">
+        <WallpaperChoices
+          appearance={appearance}
+          change={change}
+          wallpaper={wallpaper}
+          compact={compact}
+        />
         <div className="gg-material-options" role="group" aria-label="玻璃预设">
           {GLASS_PRESETS.map((preset) => (
             <button
@@ -196,27 +215,24 @@ export function AppearanceDialog({
         </div>
         <div className="gg-appearance-grid">
           <section className="gg-material-sliders" aria-label="透明度与柔焦">
-            <h3>调一点光</h3>
+            <h3>玻璃参数</h3>
             <LiquidGlassSlider
               id="glass-opacity"
               title="玻璃不透明度"
               value={appearance.opacity}
               onChange={(opacity) => change({ opacity })}
-              note="越低越通透，背景更清晰地透进面板。"
             />
             <LiquidGlassSlider
               id="wallpaper-opacity"
               title="背景不透明度"
               value={appearance.wallpaperOpacity}
               onChange={(wallpaperOpacity) => change({ wallpaperOpacity })}
-              note="独立调整壁纸显示强度，不影响玻璃设置。"
             />
             <LiquidGlassSlider
               id="content-opacity"
               title="正文底色强度"
               value={appearance.contentOpacity}
               onChange={(contentOpacity) => change({ contentOpacity })}
-              note="按需给长篇简介增加底色，0% 保持完全通透。"
             />
             <LiquidGlassSlider
               id="glass-blur"
@@ -228,7 +244,7 @@ export function AppearanceDialog({
             />
           </section>
           <section className="gg-material-personal" aria-label="个性化外观">
-            <h3>留一点喜欢</h3>
+            <h3>主题与动态</h3>
             <div className="gg-settings-label">
               <MoonStarsIcon size={16} />
               外观模式
@@ -237,9 +253,13 @@ export function AppearanceDialog({
               className="gg-theme-options"
               role="group"
               aria-label="外观模式"
+              onKeyDown={moveGlassSelection}
               data-glass-host=""
             >
-              <LiquidGlassLens value={appearance.themeMode} />
+              <LiquidGlassLens
+                key={`${compact}-${appearance.palette}`}
+                value={appearance.themeMode}
+              />
               {(
                 [
                   ["light", "晴昼", SunIcon],
@@ -273,8 +293,17 @@ export function AppearanceDialog({
               <PaletteIcon size={16} />
               主题色
             </div>
-            <div className="gg-color-options" data-glass-host="">
-              <LiquidGlassLens value={appearance.palette} />
+            <div
+              className="gg-color-options"
+              data-glass-host=""
+              role="group"
+              aria-label="主题色"
+              onKeyDown={moveGlassSelection}
+            >
+              <LiquidGlassLens
+                key={`${compact}-${appearance.themeMode}`}
+                value={appearance.palette}
+              />
               {(
                 [
                   ["blue", "晴空蓝"],
@@ -325,45 +354,27 @@ export function AppearanceDialog({
                 onChange={(reduceMotion) => change({ reduceMotion })}
               />
             </div>
-            <div className="gg-wallpaper-setting">
-              <strong>你的背景</strong>
-              <p>PNG、JPG 或 WebP，按原图保存。</p>
-              <button
-                className="gg-button gg-secondary"
-                data-glass-host=""
-                onClick={pickWallpaper}
-              >
-                <LiquidGlassSurface variant="button" material="clear" pull={false} />
-                <ImageSquareIcon size={17} />
-                更换背景
-              </button>
-              {appearance.wallpaper && (
-                <button
-                  className="gg-text-button"
-                  onClick={() => change({ wallpaper: "" })}
-                >
-                  使用默认背景
-                </button>
-              )}
-            </div>
           </section>
         </div>
-        <p className="gg-appearance-note">
-          <CheckIcon size={15} />
-          调整即时生效并自动保存，下次打开沿用当前设置。
-        </p>
       </div>
       <div className="gg-dialog-footer">
         <button
           className="gg-text-button"
-          onClick={() => change({ ...defaultAppearance })}
+          disabled={wallpaper.saving}
+          onClick={() => change(resetAppearance(appearance))}
         >
           <ArrowClockwiseIcon size={16} />
           恢复默认
         </button>
-        <button className="gg-button gg-primary" data-glass-host="" onClick={close}>
+        <small>设置自动保存在本机</small>
+        <button
+          className="gg-button gg-primary"
+          data-glass-host=""
+          disabled={wallpaper.saving}
+          onClick={close}
+        >
           <LiquidGlassSurface variant="button" material="tinted" pull={false} />
-          就这样，很好
+          完成
           <CheckIcon size={16} />
         </button>
       </div>

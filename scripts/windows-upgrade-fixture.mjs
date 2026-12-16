@@ -1,0 +1,511 @@
+// CI only. Exercise the *installed* Tauri app and its own WebView2 profile.
+// No runtime dependencies, production flags or access to a developer's session.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { basename, dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as wait } from "node:timers/promises";
+
+const title = "StarryGal CI · 海风";
+const image =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const sha = (file) =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+const legacy = JSON.stringify({
+  opacity: 47,
+  blur: 9,
+  wallpaperOpacity: 73,
+  contentOpacity: 0,
+  particles: false,
+  reduceMotion: true,
+  palette: "rose",
+  themeMode: "dark",
+  wallpaper: "preview-media://wallpaper",
+  oldExtension: { keep: true },
+}); // 0.5.0 had no backgroundMode key
+
+// Runs inside the release-bundled UI. Never print data from the WebView.
+async function inspectUI(mode, title, image, legacy) {
+  const app = document.querySelector(".gg-app");
+  if (
+    !app?.querySelector(".gg-navigation") ||
+    !app.querySelector(".gg-library-view") ||
+    !window.__TAURI_INTERNALS__?.invoke ||
+    app.clientWidth <= 0 ||
+    app.clientHeight <= 0 ||
+    app.querySelector(".gg-loading-library")
+  )
+    return "loading";
+  const key = "galgame.studio.appearance.v1";
+  const expect = (valid, reason) => {
+    if (!valid) throw new Error(reason);
+  };
+  if (mode === "clean" || mode === "initialize") {
+    expect(
+      localStorage.getItem(key) === null,
+      "Fresh profile already has preferences",
+    );
+    expect(
+      app.querySelector(".gg-empty p"),
+      "New profile did not open an empty library",
+    );
+    if (mode === "clean") {
+      expect(
+        app.dataset.background === "white" && app.dataset.theme === "light",
+        "Unexpected new-user background",
+      );
+      expect(
+        !app.querySelector(".gg-sidebar-foot")?.textContent.trim(),
+        "Sidebar still shows a version",
+      );
+      return "white";
+    }
+    // Place old-format preferences and a real, decodable wallpaper in 0.5.0.
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("starrygal.preview.media.v1", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("assets");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const png = new Blob(
+      [Uint8Array.from(atob(image), (c) => c.charCodeAt(0))],
+      { type: "image/png" },
+    );
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("assets", "readwrite");
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore("assets").put(png, "wallpaper");
+    });
+    db.close();
+    localStorage.setItem(key, legacy);
+    return "initialized";
+  }
+
+  expect(
+    localStorage.getItem(key) === legacy,
+    "Old preferences changed on startup",
+  );
+  expect(
+    app.dataset.theme === "dark" &&
+      app.dataset.palette === "rose" &&
+      app.dataset.reduceMotion === "true" &&
+      app.style.getPropertyValue("--gg-blur").trim() === "9px" &&
+      Number(app.style.getPropertyValue("--gg-alpha")) === 0.47 &&
+      Number(app.style.getPropertyValue("--gg-wallpaper-opacity")) === 0.73,
+    "Saved style was not restored",
+  );
+  // Wait for both asynchronous SQLite hydration and IndexedDB resolution.
+  if (
+    !app
+      .querySelector(".gg-collection-grid.is-list")
+      ?.textContent.includes(title)
+  )
+    return "loading library";
+  const blob = app.style
+    .getPropertyValue("--gg-wallpaper")
+    .match(/blob:[^"')\s]+/)?.[0];
+  if (!blob) return "loading wallpaper";
+  if (mode !== "baseline")
+    expect(
+      app.dataset.background === "custom",
+      "Custom wallpaper not selected",
+    );
+  if (mode !== "baseline")
+    expect(
+      app.querySelector(".gg-recent-tile .gg-recent-name")?.textContent ===
+        title && app.querySelector(".gg-collection-card.has-favorite"),
+      "Recent game or favorite was not displayed",
+    );
+  const bytes = new Uint8Array(await (await fetch(blob)).arrayBuffer());
+  expect(
+    btoa(String.fromCharCode(...bytes)) === image,
+    "Wallpaper bytes changed",
+  );
+  const preview = new Image();
+  preview.src = blob;
+  await preview.decode();
+  return "library + custom";
+}
+
+// Bind an unused local test port for this child only, never attach to an
+// existing desktop or arbitrary page. A missing WebView is a failure, not a skip.
+async function launch(exe, mode) {
+  const local = createServer().listen(0, "127.0.0.1");
+  await once(local, "listening");
+  const { port } = local.address();
+  await new Promise((done) => local.close(done));
+  const processStarted = Date.now();
+  const child = spawn(exe, [], {
+    cwd: dirname(exe),
+    stdio: "ignore",
+    windowsHide: true,
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+        "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port,
+    },
+  });
+  const base = "http://127.0.0.1:" + port;
+  let socket;
+  try {
+    let target;
+    while (!target && Date.now() - processStarted < 60000) {
+      assert.equal(
+        child.exitCode,
+        null,
+        "Application exited before its WebView appeared",
+      );
+      try {
+        const pages = await (
+          await fetch(base + "/json/list", {
+            signal: AbortSignal.timeout(1500),
+            redirect: "error",
+          })
+        ).json();
+        target = pages.find(
+          (p) =>
+            ["page", "webview"].includes(p.type) &&
+            /^https?:\/\/tauri\.localhost\//.test(p.url),
+        );
+      } catch {
+        /* WebView2 is still starting. */
+      }
+      if (!target) await wait(300);
+    }
+    assert(target, "No installed StarryGal WebView2 target");
+    const ws = new URL(target.webSocketDebuggerUrl);
+    assert.equal(ws.protocol, "ws:");
+    assert(
+      ["127.0.0.1", "localhost"].includes(ws.hostname) &&
+        ws.port === String(port),
+    );
+    socket = new WebSocket(ws);
+    await once(socket, "open", { signal: AbortSignal.timeout(10000) });
+    let id = 0;
+    function evaluate(expression) {
+      return new Promise((resolve, reject) => {
+        const seq = ++id;
+        const timeout = setTimeout(
+          () => reject(new Error("WebView2 response timed out")),
+          15000,
+        );
+        function receive(frame) {
+          const message = JSON.parse(frame.data);
+          if (message.id !== seq) return;
+          clearTimeout(timeout);
+          socket.removeEventListener("message", receive);
+          const exception = message.result?.exceptionDetails;
+          if (message.error || exception)
+            reject(
+              new Error(
+                exception?.exception?.description ||
+                  "WebView2 assertion failed",
+              ),
+            );
+          else resolve(message.result.result.value);
+        }
+        socket.addEventListener("message", receive);
+        socket.send(
+          JSON.stringify({
+            id: seq,
+            method: "Runtime.evaluate",
+            params: { expression, returnByValue: true, awaitPromise: true },
+          }),
+        );
+      });
+    }
+    const code =
+      "(" +
+      inspectUI.toString() +
+      ")(..." +
+      JSON.stringify([mode, title, image, legacy]) +
+      ")";
+    const expected =
+      { initialize: "initialized", clean: "white" }[mode] || "library + custom";
+    let observed;
+    const deadline = Date.now() + 45000;
+    do {
+      observed = await evaluate(code);
+      if (observed === expected) break;
+      await wait(350);
+    } while (Date.now() < deadline);
+    assert.equal(
+      observed,
+      expected,
+      "Installed UI did not hydrate; last state: " + observed,
+    );
+    // Keep the existing 10-second startup stability check, then exit via the
+    // application's normal command so WebView2 can commit the test profile.
+    await wait(Math.max(1000, 10000 - (Date.now() - processStarted)));
+    assert.equal(child.exitCode, null, "Application exited during startup");
+    assert.equal(
+      await evaluate(
+        'setTimeout(()=>window.__TAURI_INTERNALS__.invoke("app_quit"),150); true',
+      ),
+      true,
+    );
+    if (child.exitCode === null)
+      await once(child, "exit", { signal: AbortSignal.timeout(20000) });
+    assert.equal(
+      child.exitCode,
+      0,
+      "Installed application failed to exit successfully",
+    );
+    await wait(1200);
+    console.log(
+      mode +
+        ": installed WebView2 rendered " +
+        observed +
+        " and exited normally.",
+    );
+  } finally {
+    socket?.close();
+    if (child.exitCode === null) child.kill();
+  }
+}
+
+function openProfile(roaming, local) {
+  const paths = [roaming, local]
+    .map((dir) => join(dir, "galgame.db"))
+    .filter(existsSync);
+  assert.equal(
+    paths.length,
+    1,
+    "Expected one real application-created database",
+  );
+  return paths[0];
+}
+
+function withDb(path, action) {
+  assert(existsSync(path), "No database created by the app");
+  const db = new DatabaseSync(path);
+  try {
+    assert.deepEqual(
+      db
+        .prepare(
+          "SELECT version FROM _sqlx_migrations WHERE success = 1 ORDER BY version",
+        )
+        .all()
+        .slice(0, 3)
+        .map((row) => row.version),
+      [1, 2, 3],
+    );
+    const result = action(db);
+    assert.equal(
+      db.prepare("PRAGMA integrity_check").get().integrity_check,
+      "ok",
+    );
+    assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
+    assert.equal(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get().busy, 0);
+    return result;
+  } finally {
+    db.close();
+  }
+}
+
+function seed(db, files) {
+  const start = "2026-10-30T00:00:00Z",
+    end = "2026-10-30T00:20:34Z";
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  for (const [path, content] of [
+    [files.cover, Buffer.from(image, "base64")],
+    [files.save, "slot-1: 游戏存档"],
+    [files.backup, "backup slot 1"],
+    [files.personal, '{"keep":true}'],
+    [
+      files.cache,
+      '{"version":1,"response":{"success":true,"data":{"uniqueId":"TEST1234","name":"preserved"}}}',
+    ],
+  ]) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content, { flag: "wx" });
+  }
+  const installation = dirname(dirname(files.save));
+  db.exec("BEGIN IMMEDIATE");
+  run(
+    "INSERT INTO games(id,title,install_path,exe_path,save_path,cover_path,play_time_seconds,last_played_at,created_at,updated_at,status,favorite,notes,rating) VALUES (701,?,?,?,?,?,1234,?,?,?,'playing',1,'二周目',8.5)",
+    title,
+    installation,
+    join(installation, "story.exe"),
+    dirname(files.save),
+    files.cover,
+    end,
+    start,
+    end,
+  );
+  run("INSERT INTO tags(id,name,color) VALUES (702,'保留标签','#8080aa')");
+  run("INSERT INTO game_tags(game_id,tag_id) VALUES (701,702)");
+  run(
+    "INSERT INTO play_sessions(id,game_id,started_at,ended_at,duration_seconds) VALUES(703,701,?,?,1234)",
+    start,
+    end,
+  );
+  run(
+    "INSERT INTO scan_roots(id,path,enabled) VALUES(704,?,0)",
+    dirname(installation),
+  );
+  for (const [k, v] of Object.entries({
+    "opengal.library.sort": "time",
+    "opengal.library.view": "list",
+    "opengal.firstScan": "done",
+    "opengal.touchgal.token": "synthetic-test-value",
+    "opengal.game.701": JSON.stringify({
+      source: "local",
+      visitedAt: end,
+      oldExtension: { keep: true },
+    }),
+  }))
+    run("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", k, v);
+  db.exec("COMMIT");
+}
+
+function fingerprint(db) {
+  const output = [];
+  for (const table of [
+    "games",
+    "tags",
+    "game_tags",
+    "play_sessions",
+    "scan_roots",
+  ]) {
+    const rows = db.prepare("SELECT * FROM " + table + " ORDER BY 1,2").all();
+    assert.equal(rows.length, 1, "Missing or duplicated " + table + " fixture");
+    output.push(rows);
+  }
+  const rows = db
+    .prepare(
+      "SELECT * FROM settings WHERE key IN ('opengal.library.sort','opengal.library.view','opengal.firstScan','opengal.touchgal.token','opengal.game.701') ORDER BY key",
+    )
+    .all();
+  assert.equal(rows.length, 5, "Missing settings");
+  return createHash("sha256")
+    .update(JSON.stringify([...output, rows]))
+    .digest("hex");
+}
+
+async function main() {
+  const {
+    GITHUB_ACTIONS,
+    STARRYGAL_RUNNER_ENVIRONMENT,
+    RUNNER_TEMP,
+    RUNNER_ARCH,
+    STARRYGAL_BINARY_SHA256,
+    APPDATA,
+    LOCALAPPDATA,
+  } = process.env;
+  assert(
+    process.platform === "win32" &&
+      GITHUB_ACTIONS === "true" &&
+      RUNNER_ARCH === "X64" &&
+      STARRYGAL_RUNNER_ENVIRONMENT === "github-hosted" &&
+      RUNNER_TEMP &&
+      APPDATA &&
+      LOCALAPPDATA,
+    "Refusing to touch anything outside an isolated GitHub-hosted Windows runner",
+  );
+  assert(
+    !process.env.WEBVIEW2_USER_DATA_FOLDER &&
+      !process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+    "Expected default WebView2 settings",
+  );
+  const [mode, application, work] = process.argv.slice(2);
+  assert(["clean", "baseline", "upgrade", "retired"].includes(mode));
+  const exe = resolve(application);
+  assert.equal(basename(exe), "StarryGal.exe");
+  assert.equal(dirname(dirname(exe)), resolve(RUNNER_TEMP));
+  assert.equal(
+    sha(exe),
+    mode === "baseline"
+      ? "56032592cd989026d34a894b90216d08d6b2e4790975021cd6d1933c15ec0906"
+      : STARRYGAL_BINARY_SHA256.toLowerCase(),
+  );
+  const roaming = join(APPDATA, "top.loveyong.opengal"),
+    local = join(LOCALAPPDATA, "top.loveyong.opengal");
+  const database = () => openProfile(roaming, local);
+  if (mode === "clean" || mode === "baseline") {
+    assert(
+      !existsSync(roaming) && !existsSync(local),
+      "Refusing to use an existing data profile",
+    );
+    if (mode === "clean") {
+      await launch(exe, "clean");
+      withDb(database(), (db) =>
+        assert.equal(db.prepare("SELECT count(*) AS n FROM games").get().n, 0),
+      );
+      console.log(
+        "Clean profile: new white library, SQL migrations and database integrity passed.",
+      );
+      return;
+    }
+    await launch(exe, "initialize");
+  }
+  assert.equal(dirname(resolve(work)), resolve(RUNNER_TEMP));
+  assert(/^StarryGal-fixture-[a-f0-9-]+$/i.test(basename(work)));
+  const files = {
+    cover: join(roaming, "covers", "fixture.png"),
+    cache: join(roaming, "touchgal-cache", "v1", "detail", "fixture.json"),
+    backup: join(local, "save-backups", "701", "fixture", "slot.sav"),
+    personal: join(dirname(exe), "user-kept-settings.json"),
+    save: join(work, "Games", "测试游戏", "Saves", "slot.sav"),
+  };
+  const fixture = join(work, "preservation.json");
+  const fileHashes = () =>
+    Object.fromEntries(Object.entries(files).map(([k, v]) => [k, sha(v)]));
+  const snapshot = () => ({
+    path: database(),
+    data: withDb(database(), fingerprint),
+    files: fileHashes(),
+  });
+  if (mode === "baseline") {
+    withDb(database(), (db) => seed(db, files));
+    const before = snapshot();
+    await launch(exe, "baseline");
+    assert.deepEqual(
+      snapshot(),
+      before,
+      "Baseline did not retain seeded records",
+    );
+    writeFileSync(
+      fixture,
+      JSON.stringify({ ...before, dbHash: sha(database()) }),
+      { flag: "wx" },
+    );
+  } else {
+    const { dbHash, ...before } = JSON.parse(readFileSync(fixture, "utf8"));
+    assert.equal(database(), before.path, "Database location changed");
+    assert.equal(
+      sha(database()),
+      dbHash,
+      "Installer changed the database before first launch",
+    );
+    assert.deepEqual(
+      fileHashes(),
+      before.files,
+      "Installer changed preserved files",
+    );
+    await launch(exe, mode);
+    assert.deepEqual(
+      snapshot(),
+      before,
+      "Post-launch data did not match v0.5.0",
+    );
+    // A legitimate startup can checkpoint a WAL or add preferences. Compare
+    // logical rows after launch; compare bytes again across the next installer.
+    if (mode === "upgrade")
+      writeFileSync(
+        fixture,
+        JSON.stringify({ ...before, dbHash: sha(database()) }),
+      );
+  }
+  console.log(
+    mode +
+      ": game, favorite, notes, play time, tags, scan roots, settings, cover, cache, save, backup and personal file verified.",
+  );
+}
+
+await main();

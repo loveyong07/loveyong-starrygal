@@ -7,9 +7,9 @@ export type PaletteAccent = {
 };
 
 const PALETTE_ACCENTS: Record<Appearance["palette"], PaletteAccent> = {
-  blue: { light: "#5b87b9", dark: "#78a9ea" },
-  lilac: { light: "#8d7cae", dark: "#b49be8" },
-  rose: { light: "#ba819c", dark: "#e19ab8" },
+  blue: { light: "#4262ce", dark: "#78a9ea" },
+  lilac: { light: "#7750b9", dark: "#b49be8" },
+  rose: { light: "#b13970", dark: "#e19ab8" },
 };
 
 export function resolvePaletteAccent(
@@ -58,67 +58,47 @@ export function resolveGlassParams(
   let pull = false;
 
   switch (variant) {
-    case "sidebar": {
-      tint = clamp(op * 0.72 + (theme === "dark" ? 0.14 : 0.08), 0, 0.92);
-      blur = clamp(userBlur * 0.65, 0, 18);
-      optics = {
-        bendMode: "radial",
-        borderColor: "#ffffff",
-        borderAlpha: 0.62,
-        borderWidth: 1,
-        outlineColor: "#000000",
-        outlineAlpha: 0,
-        outlineWidth: 0.1,
-        frostMix: 0.94,
-        frostEdge: 1.08,
-        saturation: 1.45,
-        refraction: 0.9,
-        bendDepth: 0.65,
-        bendCurve: 14,
-        dispersion: 0.06,
-        magnify: 0,
-        rim: 0.85,
-        fresnel: 0.7,
-        reflection: 0.55,
-        caustic: 0.35,
-        cursorLight: false,
-        shadow: 0.65,
-        dark: {
-          tint: clamp(op * 0.7 + 0.18, 0, 0.94),
-          tintColor: "#11182c",
-          borderColor: "#ffffff",
-          borderAlpha: 0.18,
-        },
-      };
-      break;
-    }
+    // Wide shells sit next to vivid covers. A deep radial bend samples
+    // their edges as a dark metal border; use a shallow bezel instead.
+    case "sidebar":
     case "topbar": {
-      tint = clamp(op * 0.62 + (theme === "dark" ? 0.12 : 0.06), 0, 0.9);
-      blur = clamp(userBlur * 0.6, 0, 16);
+      const sidebar = variant === "sidebar";
+      tint = sidebar
+        ? clamp(op * 0.72 + (theme === "dark" ? 0.14 : 0.08), 0, 0.92)
+        : clamp(op * 0.62 + (theme === "dark" ? 0.12 : 0.06), 0, 0.9);
+      blur = sidebar
+        ? clamp(userBlur * 0.65, 0, 18)
+        : clamp(userBlur * 0.6, 0, 16);
       optics = {
-        bendMode: "radial",
+        bendMode: "bezel",
         borderColor: "#ffffff",
-        borderAlpha: 0.65,
+        borderAlpha: sidebar ? 0.62 : 0.65,
         borderWidth: 1,
-        outlineColor: "#000000",
-        outlineAlpha: 0,
-        outlineWidth: 0.1,
+        outlineColor: "#354a77",
+        outlineAlpha: theme === "dark" ? 0 : 0.12,
+        outlineWidth: 0.9,
         frostMix: 0.94,
-        frostEdge: 1.06,
-        saturation: 1.48,
-        refraction: 0.85,
-        bendDepth: 0.6,
+        frostEdge: sidebar ? 1.08 : 1.06,
+        saturation: sidebar ? 1.45 : 1.48,
+        refraction: 0.54,
+        bendDepth: 0.68,
         bendCurve: 14,
-        dispersion: 0.06,
+        dispersion: 0.08,
         magnify: 0,
-        rim: 0.9,
-        fresnel: 0.72,
-        reflection: 0.58,
-        caustic: 0.35,
+        rim: 0.68,
+        rimShine: 0.46,
+        mirror: 0.14,
+        bevel: 0.6,
+        reflection: 0.28,
+        inner: 0.19,
+        fresnel: 0.43,
+        caustic: 0.19,
         cursorLight: false,
-        shadow: 0.55,
+        shadow: 0.4,
         dark: {
-          tint: clamp(op * 0.66 + 0.16, 0, 0.92),
+          tint: sidebar
+            ? clamp(op * 0.7 + 0.18, 0, 0.94)
+            : clamp(op * 0.66 + 0.16, 0, 0.92),
           tintColor: "#11182c",
           borderColor: "#ffffff",
           borderAlpha: 0.18,

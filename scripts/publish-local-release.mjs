@@ -56,10 +56,10 @@ function sha256File(filePath) {
 const pkg = JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8"));
 const version = pkg.version;
 const tagName = `v${version}`;
+runInherited("node", ["scripts/verify-release.mjs", "--require-stable"]);
 const repo = resolveOriginRepo();
 
 console.log(`Target repository: ${repo} (${tagName})`);
-runInherited("node", ["scripts/verify-release.mjs"]);
 runInherited("node", ["scripts/check-ipc-contract.mjs"]);
 
 const trackedDirty = runCapture("git", [
@@ -112,39 +112,25 @@ const nsisInstallerPath = resolve(
   rootDir,
   `src-tauri/target/release/bundle/nsis/StarryGal_${version}_x64-setup.exe`,
 );
-const portableBinaryPath = resolve(rootDir, "src-tauri/target/release/StarryGal.exe");
 
 if (!existsSync(nsisInstallerPath)) {
   throw new Error(`Missing NSIS installer: ${nsisInstallerPath}`);
 }
-if (!existsSync(portableBinaryPath)) {
-  throw new Error(`Missing portable executable: ${portableBinaryPath}`);
-}
 
-const distDir = resolve(rootDir, "src-tauri/target/release/dist");
+// Keep each release separate. Publish only the installer and its checksum,
+// never the executable inside the build tree or old files in dist/.
+const distDir = resolve(rootDir, "src-tauri/target/release/dist", version);
 mkdirSync(distDir, { recursive: true });
-
 const setupFileName = `StarryGal_${version}_windows_x64_setup.exe`;
-const portableFileName = `StarryGal_${version}_windows_x64_portable.exe`;
 const stagedSetupPath = resolve(distDir, setupFileName);
-const stagedPortablePath = resolve(distDir, portableFileName);
 const stagedSumsPath = resolve(distDir, "SHA256SUMS.txt");
-
 copyFileSync(nsisInstallerPath, stagedSetupPath);
-copyFileSync(portableBinaryPath, stagedPortablePath);
-
-const checksumLines = [
-  `${sha256File(stagedPortablePath)}  ${portableFileName}`,
-  `${sha256File(stagedSetupPath)}  ${setupFileName}`,
-];
-writeFileSync(stagedSumsPath, `${checksumLines.join("\n")}\n`, "utf8");
+const checksum = `${sha256File(stagedSetupPath)}  ${setupFileName}`;
+writeFileSync(stagedSumsPath, `${checksum}\n`, "utf8");
 
 console.log(`Staged assets in ${distDir}:`);
-console.log(`  - ${portableFileName} (${statSync(stagedPortablePath).size} bytes)`);
 console.log(`  - ${setupFileName} (${statSync(stagedSetupPath).size} bytes)`);
-for (const line of checksumLines) {
-  console.log(`  - ${line}`);
-}
+console.log(`  - ${checksum}`);
 
 if (dryRun) {
   console.log(`[dry-run] Verified staging without pushing git or publishing ${tagName} to ${repo}.`);
@@ -179,7 +165,6 @@ runInherited("gh", [
   "--repo",
   repo,
   stagedSetupPath,
-  stagedPortablePath,
   stagedSumsPath,
 ]);
 

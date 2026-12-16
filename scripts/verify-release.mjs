@@ -20,6 +20,12 @@ assert.equal(
 assert.equal(tauri.version, pkg.version);
 assert.equal(cargo?.[1], pkg.version);
 assert.equal(lock?.[1], pkg.version);
+assert.equal(tauri.bundle.active, true, "Windows release requires an installer");
+assert.deepEqual(
+  tauri.bundle.targets,
+  ["nsis"],
+  "StarryGal releases distribute only the Windows NSIS installer",
+);
 assert.equal(tauri.bundle.windows.nsis.installMode, "currentUser");
 assert.ok(tauri.bundle.windows.nsis.languages.includes("SimpChinese"));
 assert.equal(tauri.bundle.windows.nsis.template, "windows/installer.nsi");
@@ -39,6 +45,18 @@ assert.equal(
   false,
   "No updater artifacts until a signing key and verified update endpoint are configured",
 );
-console.log(
-  `StarryGal v${pkg.version}: versions and Windows packaging configuration agree.`,
+// The publisher marks every upload as "latest". Keep previews out of that
+// path, before a Windows build starts or a local upload contacts GitHub.
+const stable = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(
+  pkg.version,
 );
+if (process.argv.includes("--channel")) {
+  console.log(stable ? "stable" : "preview");
+} else {
+  if (process.argv.includes("--require-stable") && !stable) {
+    throw new Error(`v${pkg.version} is a preview; stable publishing is disabled.`);
+  }
+  console.log(
+    `StarryGal v${pkg.version}: versions and Windows packaging configuration agree.`,
+  );
+}

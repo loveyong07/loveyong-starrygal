@@ -1,3 +1,6 @@
+export type BackgroundMode = "white" | "stock" | "custom";
+export const WALLPAPER_REF = "preview-media://wallpaper";
+
 export type ThemeMode = "light" | "dark" | "system";
 
 /** Appearance is normalized separately from storage so old preferences remain usable. */
@@ -10,6 +13,8 @@ export interface Appearance {
   reduceMotion: boolean;
   palette: "blue" | "lilac" | "rose";
   themeMode: ThemeMode;
+  backgroundMode: BackgroundMode;
+  /** Durable reference only; object URLs are never saved or used as preferences. */
   wallpaper: string;
 }
 
@@ -22,6 +27,7 @@ export const defaultAppearance: Appearance = {
   reduceMotion: false,
   palette: "blue",
   themeMode: "light",
+  backgroundMode: "white",
   wallpaper: "",
 };
 
@@ -41,8 +47,27 @@ function bounded(value: unknown, fallback: number, max = 100): number {
 }
 
 export function normalizeAppearance(value: unknown): Appearance {
-  const saved =
-    value && typeof value === "object" ? (value as Partial<Appearance>) : {};
+  // A missing key is a fresh profile. In 0.x a saved record with no image
+  // meant the original sky/lake wallpaper, even when its opacity was zero.
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return { ...defaultAppearance };
+  const saved = value as Partial<Appearance>;
+  const wallpaper =
+    typeof saved.wallpaper === "string" &&
+    (saved.wallpaper === WALLPAPER_REF ||
+      /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(
+        saved.wallpaper,
+      ))
+      ? saved.wallpaper
+      : "";
+  const backgroundMode =
+    saved.backgroundMode === "white" ||
+    saved.backgroundMode === "stock" ||
+    saved.backgroundMode === "custom"
+      ? saved.backgroundMode
+      : wallpaper
+        ? "custom"
+        : "stock";
   return {
     opacity: bounded(saved.opacity, defaultAppearance.opacity),
     blur: bounded(saved.blur, defaultAppearance.blur, 24),
@@ -58,13 +83,22 @@ export function normalizeAppearance(value: unknown): Appearance {
       saved.themeMode === "dark" || saved.themeMode === "system"
         ? saved.themeMode
         : "light",
-    wallpaper:
-      typeof saved.wallpaper === "string" &&
-      (/^data:image\/(png|jpeg|webp);base64,/.test(saved.wallpaper) ||
-        saved.wallpaper === "preview-media://wallpaper")
-        ? saved.wallpaper
-        : "",
+    backgroundMode,
+    wallpaper,
   };
+}
+
+/** Keep inactive images available when resetting materials or switching backgrounds. */
+export function resetAppearance(appearance: Appearance): Appearance {
+  return { ...defaultAppearance, wallpaper: appearance.wallpaper };
+}
+
+/** Missing or corrupt media has a visual fallback, not a destructive migration. */
+export function visibleBackground(
+  mode: BackgroundMode,
+  customUrl: string,
+): BackgroundMode {
+  return mode === "custom" && !customUrl ? "white" : mode;
 }
 
 // Presets change materials only. They never replace the user's image or theme.

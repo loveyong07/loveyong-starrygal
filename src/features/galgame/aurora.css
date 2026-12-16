@@ -1,0 +1,1050 @@
+/* StarryGal 1.0 | Library workspace. No backdrop canvas is allocated per
+ * cover or for the full, unbounded shelf. Real glass stays on the controls. */
+.galgame-theme body,
+.galgame-theme #root,
+.galgame-theme .gg-app {
+  min-width: 0;
+}
+.gg-app {
+  --gg-base: 255, 255, 255;
+  --gg-fog: 241, 245, 253;
+  --gg-line: rgba(47, 66, 109, 0.105);
+  --gg-ink: #1d263f;
+  --gg-muted: #55617a;
+  --gg-light: #64718a;
+  --gg-well: rgba(93, 119, 175, 0.085);
+  --gg-ease: cubic-bezier(.18, .82, .28, 1);
+  --gg-gap: clamp(16px, 1.65vw, 30px);
+  --gg-round: 23px;
+  --gg-glow: inset 0 1px 0 rgba(255,255,255,.76), 0 3px 12px rgba(40,60,110,.065);
+  --gg-frost: rgba(var(--gg-base), calc(.56 + var(--gg-alpha) * .36));
+  font-family: "Manrope Variable", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+.gg-app[data-theme="dark"] {
+  --gg-base: 18, 25, 43;
+  --gg-fog: 30, 40, 63;
+  --gg-line: rgba(218, 231, 255, .13);
+  --gg-well: rgba(187, 207, 253, .11);
+  --gg-glow: inset 0 1px 0 rgba(255,255,255,.17), 0 4px 16px rgba(1,5,15,.22);
+  --gg-muted: #becae0;
+  --gg-light: #a2b1cb;
+}
+.gg-app[data-theme="light"][data-palette="blue"],
+:root[data-theme="light"][data-palette="blue"] .gg-dialog {
+  --gg-primary: #4262ce;
+  --gg-primary-dark: #334eb1;
+  --gg-primary-rgb: 66, 98, 206;
+}
+.gg-app[data-theme="light"][data-palette="lilac"],
+:root[data-theme="light"][data-palette="lilac"] .gg-dialog {
+  --gg-primary: #7750b9;
+  --gg-primary-dark: #6740a2;
+  --gg-primary-rgb: 119, 80, 185;
+}
+.gg-app[data-theme="light"][data-palette="rose"],
+:root[data-theme="light"][data-palette="rose"] .gg-dialog {
+  --gg-primary: #b13970;
+  --gg-primary-dark: #9b2b5d;
+  --gg-primary-rgb: 177, 57, 112;
+}
+.gg-app :is(button, summary, a, input):focus-visible,
+.gg-dialog :is(button, input, summary, a):focus-visible {
+  outline: 2px solid var(--gg-primary);
+  outline-offset: 2px;
+}
+.gg-app .gg-main:focus {
+  outline: none;
+}
+.gg-app :is(.gg-button, .gg-sidebar-settings button, .gg-sidebar-resources summary, .gg-navigation a) {
+  font-size: 13px;
+}
+.gg-app :is(.gg-button, .gg-back-to-top, .gg-card-favorite):not([data-glass-ready]) {
+  transition: background-color .2s, box-shadow .2s, color .16s, scale .32s var(--gg-ease);
+}
+.gg-app :is(.gg-button, .gg-back-to-top, .gg-card-favorite):active:not(:disabled):not([data-glass-ready]) {
+  scale: .96;
+}
+.gg-app .gg-button.gg-secondary:not([data-glass-ready]) {
+  background: rgba(var(--gg-base), .59);
+  border-color: var(--gg-line);
+  box-shadow: var(--gg-glow);
+}
+.gg-app .gg-button.gg-secondary:hover:not(:disabled):not([data-glass-ready]) {
+  background: rgba(var(--gg-base), .86);
+  color: var(--gg-primary-dark);
+}
+.gg-app .gg-primary:not([data-glass-ready]) {
+  background: linear-gradient(135deg, var(--gg-primary), var(--gg-primary-dark));
+}
+.gg-app .gg-sidebar {
+  width: clamp(199px, 16.4vw, 246px);
+  margin: 14px 0 14px 14px;
+  height: calc(100% - 28px);
+  padding: 21px 14px 13px;
+  border: 1px solid var(--gg-line);
+  box-shadow: var(--gg-glow);
+  background: linear-gradient(150deg, var(--gg-frost), rgba(var(--gg-fog), calc(.42 + .48 * var(--gg-alpha))));
+}
+/* The separate white preset reads as white, not the light-blue wallpaper tint. */
+.gg-app[data-background="white"][data-theme="light"] .gg-sidebar {
+  background: linear-gradient(175deg, #fff 45%, #fcfdff);
+  border-color: rgba(47, 66, 109, .07);
+  box-shadow: 0 3px 10px rgba(40, 60, 110, .035);
+}
+.gg-app[data-background="white"][data-theme="light"] .gg-sidebar[data-glass-ready]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, .54);
+  pointer-events: none;
+}
+.gg-app .gg-sidebar > :not(canvas, .gg-sidebar-spacer) { flex-shrink: 0; }
+/* The outermost pixels stay clear for refraction. Keep small navigation
+   labels readable even when the wallpaper is black, bright or patterned. */
+.gg-app:not([data-background="white"]) .gg-sidebar {
+  --gg-muted: #33425d;
+  --gg-light: #414d67;
+}
+.gg-app[data-theme="dark"]:not([data-background="white"]) .gg-sidebar {
+  --gg-muted: #e0e8fa;
+  --gg-light: #c9d5ee;
+}
+.gg-app:not([data-background="white"]) :is(.gg-sidebar, .gg-topbar, .gg-command-search)[data-glass-ready]::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: rgba(var(--gg-base), calc(.37 + .25 * var(--gg-alpha)));
+}
+.gg-app:not([data-background="white"]) .gg-sidebar[data-glass-ready]::after {
+  background-color: rgba(var(--gg-base), calc(.48 + .23 * var(--gg-alpha)));
+}
+.gg-app[data-theme="dark"]:not([data-background="white"]) .gg-sidebar[data-glass-ready]::after {
+  background-color: rgba(var(--gg-base), calc(.56 + .22 * var(--gg-alpha)));
+}
+.gg-app .gg-brand {
+  margin: 0 4px 34px;
+  align-items: center;
+  gap: 10px;
+}
+.gg-app .gg-brand-icon, .gg-app .gg-brand-icon img {
+  width: 46px;
+  height: 46px;
+}
+.gg-app .gg-brand strong {
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--gg-ink);
+}
+.gg-app .gg-brand small {
+  font-size: 10.5px;
+  letter-spacing: .13em;
+  margin-top: 3px;
+}
+.gg-app .gg-nav-caption {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gg-light);
+  margin: 0 13px 10px;
+}
+.gg-app .gg-navigation { gap: 5px; }
+.gg-app .gg-navigation a {
+  height: 44px;
+  padding: 0 12px;
+  font-weight: 550;
+  color: var(--gg-muted);
+  border-radius: 15px;
+}
+.gg-app .gg-navigation a.active {
+  font-weight: 710;
+  color: var(--gg-primary-dark);
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+.gg-app .gg-navigation a small {
+  font-size: 11px;
+  opacity: 1;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.gg-app .gg-navigation .gg-lens-highlight {
+  background-color: rgba(var(--gg-primary-rgb), .115);
+  border: 1px solid rgba(var(--gg-primary-rgb), .11);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32);
+}
+.gg-app[data-theme="dark"] .gg-navigation .gg-lens-highlight {
+  background-color: rgba(var(--gg-primary-rgb), .185);
+}
+.gg-app .gg-navigation a:not(.active):hover,
+.gg-app .gg-sidebar-settings button:hover,
+.gg-app .gg-sidebar-resources summary:hover {
+  background-color: var(--gg-well);
+  color: var(--gg-ink);
+}
+.gg-app .gg-sidebar-resources {
+  margin: 9px 0;
+  padding-bottom: 9px;
+  border-color: var(--gg-line);
+}
+.gg-app .gg-sidebar-settings button, .gg-app .gg-sidebar-resources summary {
+  min-height: 39px;
+  border-radius: 13px;
+  font-weight: 530;
+  color: var(--gg-muted);
+}
+.gg-sidebar-resources summary > svg:last-child {
+  transition: transform .25s var(--gg-ease);
+}
+.gg-sidebar-resources[open] .gg-resource-shortcuts { animation: gg-surface-enter .27s var(--gg-ease); }
+.gg-app .gg-resource-shortcuts a {
+  font-size: 12px;
+}
+.gg-app .gg-sidebar-foot {
+  justify-content: flex-end;
+  margin-top: 7px;
+  padding: 6px 4px 0;
+  border-color: var(--gg-line);
+}
+.gg-app .gg-sidebar-foot .gg-about-button {
+  min-width: 30px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+/* Keep the top edge draggable in a borderless Tauri window. */
+.gg-app .gg-topbar {
+  margin: 14px var(--gg-gap) 0;
+  padding: 0 11px;
+  height: 60px;
+  min-height: 60px;
+  border-radius: 21px;
+  gap: 12px;
+  background: var(--gg-frost);
+  border-color: var(--gg-line);
+  box-shadow: var(--gg-glow);
+}
+.gg-app .gg-title-drag {
+  align-self: stretch;
+  flex: 1 1 20px;
+  min-width: 16px;
+}
+.gg-app .gg-command-search {
+  flex: 0 1 400px;
+  width: auto;
+  min-width: 160px;
+  color: var(--gg-muted);
+  background-color: var(--gg-well);
+  border-color: var(--gg-line);
+}
+.gg-app .gg-command-search:focus-within {
+  outline: 2px solid rgba(var(--gg-primary-rgb), .75);
+  outline-offset: 2px;
+}
+.gg-app .gg-command-search label {
+  display: inline-flex;
+  position: relative;
+  z-index: 1;
+  cursor: text;
+}
+.gg-app .gg-command-search input { font-size: 13px; }
+.gg-app .gg-command-search input::placeholder { opacity: 1; }
+.gg-app .gg-command-search kbd {
+  padding: 0 7px;
+  background: rgba(var(--gg-base), .63);
+  border-color: var(--gg-line);
+  font: 600 10.5px/21px "Manrope Variable", sans-serif;
+  border-radius: 6px;
+}
+.gg-app .gg-command-search .gg-search-clear[aria-hidden="true"] {
+  position: absolute;
+  right: 12px;
+}
+.gg-app .gg-collection-actions .gg-button {
+  height: 38px;
+  min-height: 38px;
+  font-size: 13px;
+  padding-inline: 16px;
+}
+.gg-app .gg-main {
+  --gg-main-top: var(--gg-gap);
+  padding: var(--gg-main-top) calc(var(--gg-gap) - 7px) 24px var(--gg-gap);
+  scrollbar-color: rgba(var(--gg-primary-rgb), .24) transparent;
+  scroll-padding-top: 58px;
+  overscroll-behavior-y: contain;
+  overflow-x: hidden;
+}
+.gg-app .gg-workspace::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 73px;
+  left: var(--gg-gap);
+  right: var(--gg-gap);
+  height: 13px;
+  z-index: 6;
+  border-radius: 0 0 23px 23px;
+  background: linear-gradient(rgba(27, 44, 94, .085), transparent);
+  opacity: 0;
+  transition: opacity .25s;
+}
+.gg-workspace[data-scrolled]::after { opacity: 1; }
+.gg-app .gg-back-to-top {
+  position: absolute;
+  bottom: 24px;
+  right: calc(var(--gg-gap) + 6px);
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gg-line);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--gg-frost);
+  color: var(--gg-ink);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--gg-glow), 0 7px 24px rgba(27,44,94,.14);
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 10px;
+}
+.gg-app .gg-workspace .gg-back-to-top:not([data-glass-ready]) {
+  transition: opacity .2s, visibility .2s, translate .35s var(--gg-ease), scale .2s, background .2s;
+}
+.gg-back-to-top > svg { rotate: 180deg; }
+.gg-workspace[data-deep] .gg-back-to-top {
+  opacity: 1;
+  visibility: visible;
+  translate: 0;
+}
+.gg-app .gg-back-to-top:hover { background: rgb(var(--gg-base)); }
+/* Recently opened: use small, undistorted artwork, never a background image. */
+.gg-app .gg-recent-section {
+  margin: 0 0 clamp(17px, 2.5vh, 25px);
+}
+.gg-recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 9px;
+}
+.gg-recent-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gg-ink);
+  font-size: 16px;
+  font-weight: 720;
+}
+.gg-recent-heading h2 svg { color: var(--gg-primary-dark); }
+.gg-recent-heading p { font-size: 12px; color: var(--gg-muted); }
+.gg-app[data-theme="light"][data-background="stock"] .gg-recent-heading {
+  text-shadow: 0 1px 4px rgba(255, 255, 255, .72);
+}
+.gg-app[data-theme="dark"][data-background="stock"] .gg-recent-heading,
+.gg-app[data-background="custom"] .gg-recent-heading {
+  margin: 0 0 8px;
+  padding: 7px 11px;
+  background: var(--gg-frost);
+  border: 1px solid var(--gg-line);
+  border-radius: 13px;
+}
+.gg-recent-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(11px, 1.25vw, 19px);
+}
+.gg-recent-tile {
+  display: grid;
+  grid-template-columns: clamp(49px, 4.65vw, 73px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(10px, 1.15vw, 17px);
+  min-width: 0;
+  padding: clamp(10px, 1vw, 14px);
+  border: 1px solid var(--gg-line);
+  border-radius: 19px;
+  background: rgba(var(--gg-base), calc(.63 + .18 * var(--gg-alpha)));
+  box-shadow: var(--gg-glow);
+}
+.gg-recent-tile[data-glass-ready]::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgba(var(--gg-base), .6);
+}
+.gg-app[data-theme="dark"] .gg-recent-tile[data-glass-ready]::after {
+  background: rgba(var(--gg-base), .64);
+}
+.gg-app[data-background="white"] .gg-recent-heading p { opacity: .9; }
+.gg-app .gg-recent-open {
+  width: 100%;
+  border-radius: 11px;
+  transition: box-shadow .23s var(--gg-ease), scale .26s var(--gg-ease);
+}
+.gg-app .gg-recent-open:hover { box-shadow: 0 3px 12px rgba(45,65,98,.2); }
+.gg-app .gg-recent-open:active { scale: .97; }
+.gg-app .gg-recent-open .gg-artwork {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--gg-line);
+  border-radius: 10px;
+  background: var(--gg-well);
+}
+.gg-app .gg-recent-open .gg-artwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.gg-app .gg-recent-open .gg-artwork-empty > span { display: none; }
+.gg-app .gg-recent-open .gg-artwork-monogram { font-size: 29px; }
+.gg-recent-tile-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  gap: 5px;
+}
+.gg-app .gg-recent-tile-copy .gg-recent-name {
+  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 690;
+  color: var(--gg-ink);
+  border-radius: 3px;
+}
+.gg-app .gg-recent-tile-copy .gg-recent-name:hover { color: var(--gg-primary-dark); }
+.gg-recent-tile-copy time {
+  color: var(--gg-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.gg-app .gg-recent-tile-copy .gg-play-button.is-compact {
+  margin: 3px 0 0;
+  min-width: 0;
+  padding-inline: 10px;
+  font-size: 11.5px;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.26), 0 2px 5px rgba(33,53,106,.12);
+}
+@media (max-width: 760px) {
+  .gg-recent-heading { padding-bottom: 7px; }
+  .gg-recent-track {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: max(204px, 47%);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: 3px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--gg-primary-rgb),.25) transparent;
+    padding: 3px 3px 6px;
+    margin-inline: -3px;
+  }
+  .gg-recent-tile { scroll-snap-align: start; }
+}
+@media (max-width: 475px) {
+  .gg-recent-heading p { display: none; }
+  .gg-recent-track { grid-auto-columns: max(196px, 65%); }
+}
+.gg-lightbox-stage[data-swipe] {
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-x: contain;
+  cursor: grab;
+  user-select: none;
+}
+.gg-lightbox-stage[data-dragging] { cursor: grabbing; }
+.gg-lightbox-stage img {
+  transform: translate3d(var(--gg-pull, 0px), 0, 0);
+  transition: transform .42s var(--gg-ease);
+}
+.gg-lightbox-stage[data-dragging] img { transition: none; }
+@keyframes gg-surface-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* A bounded sticky control strip; avoid refracting the entire scrolling grid. */
+.gg-app .gg-shelf {
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--gg-round);
+}
+.gg-app:not([data-background="white"]) .gg-shelf {
+  padding: 4px 19px 0;
+  background: var(--gg-frost);
+  border: 1px solid var(--gg-line);
+  box-shadow: var(--gg-glow);
+  backdrop-filter: blur(var(--gg-blur)) saturate(1.16);
+}
+.gg-app .gg-shelf-header { min-height: 37px; }
+.gg-app .gg-section-title h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gg-ink);
+  font-weight: 760;
+  letter-spacing: .01em;
+  font-size: 22px;
+}
+.gg-app .gg-shelf .gg-count {
+  border-radius: 8px;
+  padding: 0 8px;
+  min-width: 25px;
+  background-color: rgba(var(--gg-primary-rgb),.1);
+  color: var(--gg-primary-dark);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.gg-app .gg-metadata-action {
+  color: var(--gg-primary-dark);
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 0 8px;
+}
+.gg-app .gg-metadata-action:hover:not(:disabled) { background: var(--gg-well); }
+.gg-app .gg-shelf-controls {
+  z-index: 5;
+  position: sticky;
+  top: calc(-1 * var(--gg-main-top));
+  padding: 10px 0 13px;
+  border: 0;
+  gap: 9px;
+  isolation: isolate;
+}
+.gg-shelf-controls::before {
+  content:"";
+  position: absolute;
+  inset: 0 -8px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid transparent;
+  border-radius: 20px;
+}
+.gg-workspace[data-scrolled] .gg-shelf-controls::before {
+  background: rgba(var(--gg-base), .84);
+  backdrop-filter: blur(19px) saturate(1.12);
+  box-shadow: var(--gg-glow);
+  border-color: var(--gg-line);
+}
+.gg-app :is(.gg-filter-pills, .gg-density-control, .gg-view-toggle) {
+  padding: 3px;
+  gap: 2px;
+  background: var(--gg-well);
+  border-color: transparent;
+}
+.gg-app :is(.gg-filter-pills, .gg-density-control, .gg-view-toggle) button {
+  height: 30px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--gg-muted);
+}
+.gg-app .gg-filter-pills button { padding: 0 13px; }
+.gg-app .gg-filter-pills button > span {
+  opacity: 1;
+  font-size: 12px;
+}
+.gg-app .gg-filter-pills button .gg-lens-label > span {
+  opacity: 1;
+  font-size: 11px;
+  font-weight: 520;
+}
+.gg-app .gg-view-toggle button { width: 34px; }
+.gg-app :is(.gg-filter-pills, .gg-density-control, .gg-view-toggle) button.selected {
+  color: var(--gg-primary-dark);
+  background: transparent;
+  font-weight: 700;
+  border-color: transparent;
+}
+.gg-app :is(.gg-filter-pills, .gg-density-control, .gg-view-toggle) .gg-lens-highlight {
+  border-color: var(--gg-line);
+  background-color: rgba(var(--gg-base), .96);
+  box-shadow: 0 1px 4px rgba(40,62,109,.11), 0 2px 7px rgba(50,65,113,.04);
+}
+.gg-app[data-theme="dark"] :is(.gg-filter-pills, .gg-density-control, .gg-view-toggle) .gg-lens-highlight {
+  background-color: rgba(var(--gg-primary-rgb), .21);
+}
+.gg-app .gg-sort-select .gg-glass-select-trigger {
+  height: 36px;
+  font-size: 12px;
+  border-color: var(--gg-line);
+  background: rgba(var(--gg-base), .57);
+}
+.gg-app .gg-shelf-options { gap: 9px; }
+.gg-app .gg-library-view[data-density="compact"] {
+  --gg-card-min: clamp(132px, 10.4vw, 172px);
+}
+.gg-app .gg-library-view[data-density="large"] {
+  --gg-card-min: clamp(178px, 15.2vw, 252px);
+}
+.gg-app .gg-collection-grid {
+  --gg-grid-gap: clamp(14px, 1.35vw, 23px);
+  gap: 24px var(--gg-grid-gap);
+  padding: 4px 0 23px;
+}
+.gg-app .gg-collection-grid:not(.is-list) .gg-collection-card {
+  border-radius: 16px;
+  border: 0;
+  overflow: visible;
+  background-color: transparent;
+  padding: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  /* Preserve the shadow and focus ring while deferring offscreen image work. */
+  content-visibility: visible;
+}
+.gg-app .gg-collection-grid:not(.is-list) .gg-collection-card::before {
+  display: none;
+}
+.gg-app .gg-collection-grid:not(.is-list) .gg-card-media {
+  transition: translate .32s var(--gg-ease);
+}
+.gg-app .gg-collection-grid:not(.is-list) .gg-card-media::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:2;
+  border-radius: 15px;
+  pointer-events:none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 0 0 1px #21346216;
+  background: radial-gradient(164px circle at var(--gg-spot-x,50%) var(--gg-spot-y,30%), #ffffff47, #ffffff0c 65%, transparent);
+  opacity: 0;
+  transition: opacity .22s;
+}
+.gg-app .gg-collection-grid:not(.is-list) .gg-card-open, .gg-app .gg-card-caption-btn { border-radius: 15px; }
+.gg-app .gg-collection-grid:not(.is-list) .gg-artwork {
+  border-radius: 15px;
+  box-shadow: 0 5px 14px rgba(39,58,105,.11), 0 1px 2px rgba(20,33,83,.08);
+  transition: box-shadow .28s;
+}
+.gg-app .gg-artwork img { transition: scale .47s var(--gg-ease); }
+.gg-app .gg-collection-grid:not(.is-list) .gg-card-description {
+  padding: 10px 2px 0;
+}
+.gg-app .gg-collection-grid .gg-card-description > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gg-ink);
+  font: 680 14px/1.5 "Manrope Variable", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  min-height: 0;
+}
+.gg-app .gg-collection-card:hover .gg-card-description > strong { color: var(--gg-primary-dark); }
+.gg-app .gg-card-meta {
+  font-size: 11.5px;
+  margin-top: 4px;
+  color: var(--gg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.gg-app .gg-card-meta > span:last-child {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.gg-app .gg-game-state { white-space: nowrap; gap: 5px; }
+.gg-app .gg-game-state.is-playing { color: var(--gg-primary-dark); }
+.gg-app[data-theme="light"] .gg-game-state.is-completed { color: #19684e; }
+.gg-app .gg-game-state.is-completed .gg-state-dot { display: none; }
+.gg-app .gg-collection-card .gg-card-favorite {
+  border-radius: 50%;
+  top: 9px;
+  right: 9px;
+  background-color: rgba(249,251,255,.83);
+  color: #303c5a;
+  border: 1px solid rgba(255,255,255,.68);
+  box-shadow: 0 2px 6px #0f204929;
+}
+.gg-app .gg-collection-card .gg-card-favorite.is-favorite { background: rgba(255,247,250,.92); color: #c43e71; }
+.gg-app .gg-collection-card .gg-card-favorite:hover { background: white; color: #c43e71; }
+.gg-app .gg-collection-grid.is-list { gap: 8px; }
+.gg-app .gg-collection-grid.is-list .gg-collection-card {
+  border: 1px solid var(--gg-line);
+  box-shadow: none;
+  background: rgba(var(--gg-fog), .4);
+  padding: 10px 14px;
+  gap: 15px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 91px;
+}
+.gg-app .gg-collection-grid.is-list .gg-collection-card:hover { background: var(--gg-well); }
+.gg-app .gg-collection-grid.is-list .gg-card-favorite:not(.is-favorite) {
+  box-shadow: none;
+  background-color: var(--gg-well);
+  border-color: var(--gg-line);
+  color: var(--gg-muted);
+}
+.gg-app .gg-collection-grid.is-list .gg-play-button { height: 34px; font-size: 12px; }
+.gg-app .gg-shelf-footer {
+  border-color: var(--gg-line);
+  min-height: 44px;
+  color: var(--gg-light);
+  font-size: 11.5px;
+  padding: 0 1px;
+}
+.gg-app .gg-search-summary { padding: 0 0 12px; }
+.gg-app .gg-shelf .gg-empty { color: var(--gg-ink); }
+.gg-app .gg-shelf .gg-empty > p { font-size: 13px; color: var(--gg-muted); }
+.gg-app .gg-shelf[data-empty] .gg-empty { min-height: max(370px, 68dvh); }
+.gg-first-sky {
+  position: relative;
+  width: 195px;
+  height: 150px;
+  margin-bottom: 27px;
+  background: radial-gradient(ellipse at center, rgba(var(--gg-primary-rgb),.14), transparent 70%);
+  display: grid;
+  place-items: center;
+}
+.gg-first-sky img { width: 143px; max-height: 150px; object-fit: contain; }
+.gg-first-sky svg { position: absolute; top: 35%; right: 8px; color: #e9ae3f; }
+.gg-first-sky svg:last-child { left: 0; top: 63%; color: var(--gg-primary); }
+.gg-app .gg-artwork-empty { color: #324050; font-size: 11px; gap: 4px; }
+.gg-app .gg-artwork-empty > svg { display: none; }
+.gg-app .gg-artwork-empty .gg-artwork-monogram {
+  position: relative;
+  color: rgba(25,42,77,.61);
+  font-size: clamp(46px, 4.6vw, 77px);
+}
+.gg-app .is-list .gg-artwork-empty .gg-artwork-monogram { font-size: 25px; }
+.gg-app .is-list .gg-artwork-empty > span { display: none; }
+.gg-app[data-theme="dark"] .gg-artwork-empty, .gg-app[data-theme="dark"] .gg-artwork-empty .gg-artwork-monogram { color: #e3e9ff; }
+
+@media (hover:hover) and (pointer:fine) {
+  .gg-app[data-reduce-motion="false"] .gg-collection-grid:not(.is-list) .gg-collection-card:hover .gg-card-media { translate: 0 -3px; }
+  .gg-app[data-reduce-motion="false"] .gg-collection-grid:not(.is-list) .gg-collection-card:hover .gg-card-media::after { opacity:1; }
+  .gg-app[data-reduce-motion="false"] .gg-collection-grid:not(.is-list) .gg-collection-card:hover .gg-artwork img { scale: 1.035; }
+  .gg-app .gg-collection-grid:not(.is-list) .gg-collection-card:hover .gg-artwork {
+    box-shadow: 0 10px 22px rgba(32,51,96,.17), 0 2px 5px rgba(35,44,81,.07);
+  }
+}
+@media (hover:none), (pointer:coarse) {
+  .gg-app .gg-collection-grid:not(.is-list) :is(.gg-card-quick-launch, .gg-card-favorite) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Detail views use the selected game's own media. Avoid clipping the buttons
+ * for changing/restoring a custom cover at small window heights. */
+.gg-app .gg-game-page { isolation: isolate; }
+.gg-app .gg-detail-ambient {
+  inset: 0 0 auto;
+  height: min(500px, 67vh);
+  border-radius: var(--gg-round);
+  filter: blur(30px) saturate(1.15);
+  opacity: .13;
+}
+.gg-app .gg-game-navigation {
+  top: calc(-1 * var(--gg-main-top));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.gg-app .gg-game-navigation:not(.has-compact) .gg-back-button {
+  padding-inline: 14px;
+  border-color: var(--gg-line);
+  background: var(--gg-frost);
+  color: var(--gg-ink);
+  box-shadow: var(--gg-glow);
+}
+.gg-app .gg-game-hero, .gg-app .gg-game-information > section, .gg-app .gg-resources-panel {
+  background: var(--gg-frost);
+  border: 1px solid var(--gg-line);
+  box-shadow: var(--gg-glow);
+  border-radius: var(--gg-round);
+}
+.gg-app .gg-detail-scene {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 51%;
+  height: 100%;
+  border-radius: 0 var(--gg-round) var(--gg-round) 0;
+  object-fit: cover;
+  object-position: 74% center;
+  mask-image: linear-gradient(90deg, transparent 4%, rgba(0,0,0,.08) 30%, #000 87%);
+  opacity: .85;
+  pointer-events: none;
+}
+.gg-app .gg-hero-copy { position: relative; z-index: 1; }
+@media (min-width: 1130px) {
+  .gg-app .gg-game-hero:has(.gg-detail-scene:not([hidden])) .gg-hero-copy {
+    max-width: max(430px, 53%);
+  }
+}
+@media (max-width: 1129px) {
+  .gg-app .gg-detail-scene { display: none; }
+}
+.gg-app .gg-game-hero {
+  gap: clamp(20px, 2.35vw, 38px);
+  padding: clamp(19px, 1.8vw, 32px);
+  align-items: center;
+}
+.gg-app .gg-cover-actions { flex-wrap: wrap; }
+.gg-app .gg-cover-actions .gg-cover-edit { padding: 0 8px; min-height: 30px; gap: 4px; }
+.gg-app .gg-detail-poster { border-radius: 17px; box-shadow: 0 9px 24px rgba(21,38,72,.16); }
+.gg-app .gg-hero-copy { padding: 0; }
+.gg-app .gg-hero-title { margin-top: 0; }
+.gg-app .gg-hero-title h1 {
+  font: 760 clamp(24px, 2.35vw, 39px)/1.3 "Manrope Variable", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  color: var(--gg-ink);
+  overflow-wrap: anywhere;
+}
+.gg-app .gg-hero-copy .gg-original-title {
+  color: var(--gg-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gg-app .gg-hero-badges { margin-top: 13px; }
+.gg-app .gg-hero-badges > span {
+  font-size: 11.5px;
+  border-radius: 8px;
+  background: rgba(var(--gg-primary-rgb), .1);
+  color: var(--gg-primary-dark);
+  border: none;
+  padding: 3px 8px;
+}
+.gg-app .gg-hero-meta { flex-wrap: wrap; gap: 12px 27px; margin-top: 17px; }
+.gg-app .gg-hero-meta > div { min-width: 0; max-width: 100%; }
+.gg-app .gg-hero-meta span { font-size: 11.5px; }
+.gg-app .gg-hero-meta strong { font-size: 13px; overflow-wrap: anywhere; }
+.gg-app .gg-hero-actions { margin-top: 19px; gap: 10px; }
+.gg-app .gg-hero-actions .gg-button { height: 39px; font-size: 12.5px; }
+.gg-app .gg-story-panel > header { flex-wrap: wrap; }
+.gg-app .gg-film-panel h2, .gg-app .gg-story-panel h2 { color: var(--gg-ink); }
+.gg-app :is(.gg-original-title, .gg-executable-row .gg-text-button, .gg-launch-target, .gg-play-history small) {
+  font-size: 12px;
+}
+.gg-app .gg-screenshot-grid button { border-radius: 14px; transition: box-shadow .24s; }
+.gg-app .gg-screenshot-grid img { transition: scale .42s var(--gg-ease); }
+.gg-app[data-reduce-motion="false"] .gg-screenshot-grid button:hover img { scale: 1.026; }
+.gg-app .gg-screenshot-grid button:hover { box-shadow: 0 8px 21px rgba(32,48,90,.13); }
+.gg-lightbox-stage { overflow: hidden; border-radius: 15px; }
+.gg-lightbox-stage[data-swipe] .gg-screenshot-full { cursor: inherit; }
+.gg-dialog .gg-lightbox-controls .gg-button { min-width: 88px; }
+.gg-dialog .gg-lightbox-controls { font-variant-numeric: tabular-nums; }
+.gg-dialog-body { overscroll-behavior-y: contain; }
+.gg-dialog:not(:has(.gg-appearance-controls, .gg-notice-title)) .gg-dialog-heading > div > p {
+  font-size: 12px;
+}
+.gg-app .gg-button, .gg-dialog .gg-button { text-wrap: nowrap; }
+@media (max-height: 760px) {
+  .gg-app .gg-main { --gg-main-top: 15px; }
+  .gg-app .gg-shelf-header { min-height: 34px; }
+  .gg-app .gg-section-title h1 { font-size: 20px; }
+  .gg-app .gg-shelf-controls { padding-block: 8px 10px; }
+  .gg-app .gg-sidebar { padding-block: 17px 10px; }
+  .gg-app .gg-brand { margin-bottom: 23px; }
+  .gg-app .gg-sidebar:has(.gg-sidebar-resources[open]) .gg-brand { margin-bottom: 13px; }
+  .gg-app .gg-sidebar:has(.gg-sidebar-resources[open]) .gg-navigation a { height: 39px; }
+}
+@media (min-width: 761px) and (max-height: 690px) {
+  .gg-app .gg-sidebar { overflow-y: auto; scrollbar-width: thin; }
+}
+@media (max-width: 1199px) {
+  .gg-app { --gg-gap: 15px; }
+  .gg-app .gg-sidebar { width: 190px; padding-inline: 12px; }
+  .gg-app .gg-brand { gap: 8px; }
+  .gg-app .gg-brand strong { font-size: 20px; }
+  .gg-app .gg-brand small { font-size: 10px; }
+  .gg-app .gg-filter-pills button { padding-inline: 10px; }
+  .gg-app .gg-command-search { flex-basis: 335px; }
+  .gg-app .gg-topbar-actions { gap: 9px; }
+  .gg-app .gg-collection-actions { gap: 7px; }
+  .gg-app .gg-topbar .gg-button { padding-inline: 13px; }
+  .gg-app .gg-collection-grid { --gg-grid-gap: 14px; }
+}
+@media (max-width: 1020px) {
+  .gg-app .gg-sidebar { width: 171px; padding-inline: 9px; margin-left: 9px; }
+  .gg-app .gg-brand-icon, .gg-app .gg-brand-icon img { width: 37px; height: 37px; }
+  .gg-app .gg-navigation a { gap: 8px; padding-inline: 9px; }
+  .gg-app .gg-shelf-options { gap: 7px; }
+  .gg-app .gg-filter-pills button { padding-inline: 8px; }
+  .gg-app .gg-shelf-controls { justify-content: flex-start; }
+  .gg-app .gg-game-information { grid-template-columns: minmax(0,1fr); gap: 15px; }
+  .gg-app .gg-detail-poster:has(.is-restore) .gg-cover-feedback { bottom: 82px; }
+  .gg-app .gg-detail-poster { width: 150px; min-width: 150px; }
+  .gg-app .gg-hero-actions { gap: 7px; }
+  .gg-app .gg-hero-actions .gg-button { min-width: 0; font-size: 12px; padding-inline: 12px; }
+  .gg-app .gg-command-search kbd { display: none; }
+  .gg-app .gg-back-to-top { bottom: 16px; }
+}
+@media (max-width: 760px) {
+  .gg-app {
+    --gg-gap: 12px;
+    --gg-round: 18px;
+    flex-direction: column-reverse;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .gg-app .gg-sidebar {
+    height: 57px;
+    width: auto;
+    min-width: 0;
+    margin: 4px var(--gg-gap) 8px;
+    padding: 5px 7px;
+    flex-direction: row;
+    justify-content: space-evenly;
+    align-items: center;
+    border-radius: 19px;
+  }
+  .gg-app .gg-sidebar .gg-brand,
+  .gg-app .gg-nav-caption, .gg-app .gg-sidebar-spacer,
+  .gg-app .gg-navigation .gg-lens-label > :is(small, span),
+  .gg-app .gg-sidebar-settings button > :is(span, .gg-glass-menu-caret),
+  .gg-app .gg-sidebar-resources summary > :is(span, svg:last-child) { display:none; }
+  .gg-app .gg-navigation, .gg-app .gg-sidebar-settings {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-direction: row;
+  }
+  .gg-app .gg-navigation a, .gg-app .gg-sidebar-settings button,
+  .gg-app .gg-sidebar-resources summary, .gg-app .gg-sidebar-foot button {
+    display: grid;
+    place-items: center;
+    min-height: 38px;
+    height: 39px;
+    width: clamp(29px, calc((100vw - 45px) / 9), 48px);
+    padding: 0;
+    border-radius: 12px;
+  }
+  .gg-app .gg-sidebar-resources, .gg-app .gg-sidebar-foot {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .gg-app .gg-sidebar-utility-menu { width: auto; }
+  .gg-app .gg-resource-shortcuts {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 62px;
+    min-width: 164px;
+    padding: 8px 14px;
+    background: rgba(var(--gg-base), .96);
+    border: 1px solid var(--gg-line);
+    border-radius: 16px;
+    box-shadow: var(--gg-glow);
+    animation: none !important;
+  }
+  .gg-app .gg-main {
+    --gg-main-top: 12px;
+    padding-inline: 12px;
+    padding-bottom: 18px;
+    scrollbar-gutter: auto;
+    scroll-padding-top: 112px;
+  }
+  .gg-app .gg-topbar {
+    height: 54px;
+    min-height: 54px;
+    margin-top: 9px;
+    padding: 0 8px;
+    border-radius: 19px;
+    gap: 7px;
+  }
+  .gg-app .gg-workspace::after { top: 62px; }
+  .gg-app .gg-command-search {
+    min-width: 90px;
+    height: 36px;
+    flex-basis: auto;
+    flex-grow: 1;
+    gap: 7px;
+    padding-inline: 10px;
+  }
+  .gg-app .gg-title-drag { display: none; }
+  .gg-app .gg-collection-actions .gg-button { height: 36px; min-height: 36px; padding-inline: 10px; }
+  .gg-app .gg-shelf-controls { position: relative; top: 0; gap: 7px; }
+  .gg-workspace[data-scrolled] .gg-shelf-controls::before { display: none; }
+  .gg-app .gg-filter-pills { max-width: 100%; }
+  .gg-app .gg-shelf-options { margin-left: 0; }
+  .gg-app .gg-shelf-header .gg-section-title h1 { font-size: 20px; }
+  .gg-app .gg-collection-grid { --gg-grid-gap: 12px; gap: 16px 12px; }
+  .gg-app .gg-library-view[data-density="compact"] { --gg-card-min: 126px; }
+  .gg-app .gg-library-view[data-density="large"] { --gg-card-min: 180px; }
+  .gg-app:not([data-background="white"]) .gg-shelf { padding-inline: 10px; }
+  .gg-app .gg-toast { margin-left: 0; max-width: calc(100vw - 32px); width: max-content; bottom: 84px; white-space: normal; }
+  .gg-app .gg-detail-poster { width: 110px; min-width: 110px; }
+  .gg-app .gg-game-hero { padding: 15px; gap: 16px; align-items: flex-start; }
+  .gg-app .gg-hero-meta { gap: 8px 13px; }
+  .gg-app .gg-collection-grid.is-list .gg-collection-card { grid-template-columns: 43px minmax(0,1fr) 30px 84px; gap: 8px; padding: 8px; }
+  .gg-app .gg-collection-grid.is-list .gg-card-media, .gg-app .gg-collection-grid.is-list .gg-artwork { width: 43px; }
+  .gg-app .gg-collection-grid.is-list .gg-play-button { font-size: 11px; padding-inline: 6px; }
+  .gg-app .gg-game-navigation .gg-play-button.is-compact { font-size: 11px; }
+}
+@media (min-width: 576px) and (max-width: 890px) {
+  .gg-app .gg-filter-pills button { padding-inline: 5px; }
+  .gg-app .gg-shelf-options { gap: 6px; }
+  .gg-app .gg-shelf-options .gg-glass-select-icon { display: none; }
+  .gg-app .gg-shelf-options .gg-glass-select-trigger { min-width: 0; padding-inline: 8px; }
+  .gg-app .gg-density-control button { padding-inline: 6px; }
+  .gg-app .gg-view-toggle button { width: 28px; }
+}
+@media (max-width: 575px) {
+  .gg-app .gg-topbar .gg-collection-actions .gg-button { gap: 0; width: 37px; padding: 0; }
+  .gg-app .gg-topbar .gg-collection-actions .gg-add-label { display: none; }
+  .gg-app .gg-import-menu button > :is(span, .gg-glass-menu-caret) { display: none; }
+  .gg-app .gg-shelf-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .gg-app .gg-filter-pills { width: 100%; }
+  .gg-app .gg-filter-pills button { flex: 1; padding: 0 3px; gap: 4px; }
+  .gg-app .gg-shelf-options { width: 100%; flex-wrap: wrap; justify-content: space-between; }
+  .gg-app .gg-shelf-options .gg-glass-select-trigger { min-width: 0; padding-inline: 9px; height: 35px; }
+  .gg-app .gg-shelf-options .gg-glass-select-icon { display: none; }
+  .gg-app .gg-density-control button { padding-inline: 6px; }
+  .gg-app .gg-view-toggle button { width: 30px; }
+  .gg-app .gg-shelf-footer { font-size: 10px; }
+  .gg-app .gg-shelf .gg-empty-actions { flex-wrap: wrap; justify-content: center; }
+  .gg-app .gg-shelf[data-empty] .gg-empty { min-height: 350px; padding-inline: 8px; }
+  .gg-app .gg-game-hero { display: flex; flex-direction: column; }
+  .gg-app .gg-detail-poster { width: 140px; min-width: 0; align-self: center; }
+  .gg-app .gg-hero-copy { width: 100%; }
+  .gg-app .gg-hero-title h1 { font-size: 22px; }
+  .gg-app .gg-story-panel, .gg-app .gg-film-panel, .gg-app .gg-resources-panel { padding: 17px; }
+  .gg-app .gg-hero-actions .gg-button { flex-grow: 1; }
+  .gg-app .gg-shelf-header { gap: 8px; }
+  .gg-app .gg-collection-grid.is-list .gg-collection-card { grid-template-columns: 38px minmax(0,1fr) 30px 37px; }
+  .gg-app .gg-collection-grid.is-list .gg-card-media, .gg-app .gg-collection-grid.is-list .gg-artwork { width: 38px; }
+  .gg-app .gg-collection-grid.is-list .gg-play-button span { display: none; }
+  .gg-app .gg-collection-grid.is-list .gg-card-meta { gap: 6px; }
+  .gg-dialog .gg-dialog-heading, .gg-dialog .gg-dialog-body { padding-inline: 17px; }
+  .gg-dialog .gg-dialog-footer { gap: 7px; flex-wrap: wrap; }
+  .gg-dialog .gg-split-fields { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 372px) {
+  .gg-app .gg-filter-pills button .gg-lens-label > span { display: none; }
+  .gg-app .gg-density-control button { font-size: 11px; padding-inline: 4px; }
+  .gg-app .gg-shelf-options { gap: 4px; }
+  .gg-app .gg-shelf-options .gg-glass-select-trigger { padding-inline: 6px; }
+  .gg-app .gg-view-toggle button { width: 26px; }
+  .gg-app .gg-card-meta { font-size: 10.5px; }
+}
+:root[data-reduce-motion="true"] :is(.gg-app, .gg-dialog, .gg-glass-menu-popup, .gg-glass-select-popup) * {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+:root[data-reduce-motion="true"] .gg-app .gg-collection-card .gg-card-media::after { display: none; }
+@media (prefers-reduced-motion:reduce) {
+  .gg-app *, .gg-dialog *, .gg-app *::after, .gg-app *::before {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors:active) {
+  .gg-app .gg-recent-tile, .gg-app .gg-shelf, .gg-app .gg-topbar, .gg-app .gg-sidebar, .gg-app button {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .gg-app .gg-navigation a.active, .gg-app button[aria-pressed="true"] { outline: 2px solid Highlight; }
+}

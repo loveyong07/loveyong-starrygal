@@ -1,83 +1,91 @@
+# This check is intentionally destructive only to disposable *synthetic* fixtures.
+# Never remove user profiles to make a test pass, or run on a self-hosted machine.
 param(
     [Parameter(Mandatory)][string]$InstallerPath,
     [Parameter(Mandatory)][string]$InstallDirectory
 )
 
 $ErrorActionPreference = 'Stop'
-# This test changes only the isolated runner's install registry and fixture data.
-if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:RUNNER_TEMP) {
-    throw 'Run this installation test only in a GitHub Actions Windows runner.'
+Set-StrictMode -Version Latest
+if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:STARRYGAL_RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+    $env:RUNNER_ARCH -ne 'X64' -or -not $env:RUNNER_TEMP -or $env:STARRYGAL_BINARY_SHA256 -notmatch '^[0-9a-f]{64}$') {
+    throw 'Only a fresh GitHub-hosted Windows x64 runner with a known build is supported.'
 }
-$runnerRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP)
-$installRoot = [IO.Path]::GetFullPath($InstallDirectory)
-$relative = [IO.Path]::GetRelativePath($runnerRoot, $installRoot)
-if ([IO.Path]::IsPathRooted($relative) -or $relative -eq '..' -or $relative.StartsWith('..\') -or $relative -eq '.') {
-    throw 'The upgrade fixture must be a child directory of RUNNER_TEMP.'
+$runnerRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+$installRoot = [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
+$registryPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StarryGal'
+if ([IO.Path]::GetDirectoryName($installRoot) -ne $runnerRoot -or (Test-Path -LiteralPath $installRoot) -or
+    (Test-Path -LiteralPath $registryPath) -or (Test-Path -LiteralPath 'HKCU:\Software\loveyong07\StarryGal') -or
+    (Test-Path -LiteralPath (Join-Path $env:APPDATA 'top.loveyong.opengal')) -or
+    (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'top.loveyong.opengal'))) {
+    throw 'Expected unused installation and application-data paths and no existing installation.'
 }
 $installer = (Resolve-Path -LiteralPath $InstallerPath).Path
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.json') -Raw | ConvertFrom-Json).version
+if ([version]$version -le [version]'0.5.0') { throw 'Expected a newer stable version.' }
 $application = Join-Path $installRoot 'StarryGal.exe'
-if (-not (Test-Path -LiteralPath $application -PathType Leaf)) { throw 'Install the baseline application first.' }
-$registryPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\StarryGal'
-$expectedVersion = (Get-ItemProperty -LiteralPath $registryPath).DisplayVersion
-$expectedBinaryHash = (Get-FileHash -LiteralPath $application -Algorithm SHA256).Hash
+$fixture = Join-Path $PSScriptRoot 'windows-upgrade-fixture.mjs'
+$work = Join-Path $runnerRoot ('StarryGal-fixture-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
 
-# Prepare real preferences and a game record, then checkpoint the database.
-$databasePaths = @(
-    (Join-Path $env:APPDATA 'top.loveyong.opengal\galgame.db'),
-    (Join-Path $env:LOCALAPPDATA 'top.loveyong.opengal\galgame.db')
-) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-if (@($databasePaths).Count -ne 1) { throw 'Expected one initialized application database.' }
-$databasePath = @($databasePaths)[0]
-$databaseFixture = @'
-import sqlite3, sys
-with sqlite3.connect(sys.argv[1]) as db:
-    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", ('opengal.library.sort', 'time'))
-    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", ('opengal.touchgal.token', 'upgrade-test-token'))
-    db.execute("INSERT INTO games(title,install_path,play_time_seconds,created_at,updated_at) VALUES (?,?,?,?,?)",
-               ('Upgrade preservation fixture', 'Z:/StarryGal upgrade fixture', 1234, '2026-10-30T00:00:00Z', '2026-10-30T00:00:00Z'))
-    db.commit()
-    db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
-    assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
-'@
-& python -c $databaseFixture $databasePath
-if ($LASTEXITCODE -ne 0) { throw 'Could not prepare database preservation fixtures.' }
-$databaseHash = (Get-FileHash -LiteralPath $databasePath -Algorithm SHA256).Hash
-$metadataCacheDirectory = Join-Path (Split-Path -Parent $databasePath) 'touchgal-cache\v1\detail'
-New-Item -ItemType Directory -Path $metadataCacheDirectory -Force | Out-Null
-$metadataCacheFile = Join-Path $metadataCacheDirectory 'upgrade-preservation-fixture.json'
-Set-Content -LiteralPath $metadataCacheFile -Value '{"version":1,"response":{"success":true,"data":{"name":"preserved metadata"}}}' -Encoding utf8
-$metadataCacheHash = (Get-FileHash -LiteralPath $metadataCacheFile -Algorithm SHA256).Hash
-$personalFile = Join-Path $installRoot 'user-kept-settings.json'
-Set-Content -LiteralPath $personalFile -Value '{"keep":"personal file in installation directory"}' -Encoding utf8
-$personalHash = (Get-FileHash -LiteralPath $personalFile -Algorithm SHA256).Hash
+function Invoke-Setup([string]$Path, [string]$Options) {
+    $setup = Start-Process -FilePath $Path -ArgumentList $Options -PassThru -WindowStyle Hidden
+    if (-not $setup.WaitForExit(180000)) {
+        $setup.Kill()
+        throw 'Installer did not finish without user input.'
+    }
+    if ($setup.ExitCode -ne 0) { throw "Installation failed: $($setup.ExitCode)" }
+}
 
-# Simulate an older release with a retired managed binary. Upgrade without /D
-# must reuse the custom path, replace the EXE and remove only the retired file.
-$retiredBinary = Join-Path $installRoot 'StarryGal-retired.exe'
-Copy-Item -LiteralPath $application -Destination $retiredBinary
+function Assert-Install([string]$ExpectedVersion, [string]$ExpectedHash) {
+    $record = Get-ItemProperty -LiteralPath $registryPath
+    if ($record.DisplayVersion -ne $ExpectedVersion -or $record.MainBinaryName -ne 'StarryGal.exe' -or
+        $record.InstallLocation.Trim('"') -ne $installRoot -or -not (Test-Path -LiteralPath $application -PathType Leaf)) {
+        throw "Incorrect registration, executable or directory for $ExpectedVersion."
+    }
+    $actual = (Get-FileHash -LiteralPath $application -Algorithm SHA256).Hash
+    if ($actual -ne $ExpectedHash) { throw "Installed executable does not match the expected build: $actual" }
+    Write-Host "Verified StarryGal $ExpectedVersion at the custom path. Installed EXE SHA-256: $actual"
+}
+
+function Invoke-Fixture([string]$Phase) {
+    & node $fixture $Phase $application $work
+    if ($LASTEXITCODE -ne 0) { throw "Windows upgrade check failed: $Phase." }
+}
+
+# The 0.5.0 release was built at 1882be43d3a71b998e1e7ca58eb761ef4955eff8.
+# Pin the official NSIS digest and the SHA-256 of its embedded StarryGal.exe.
+# The EXE inside the installer differs from the historical standalone download.
+$baseline = Join-Path $work 'StarryGal_0.5.0_windows_x64_setup.exe'
+$uri = 'https://github.com/loveyong07/loveyong-starrygal/releases/download/v0.5.0/StarryGal_0.5.0_windows_x64_setup.exe'
+Invoke-WebRequest -Uri $uri -OutFile $baseline -MaximumRetryCount 3 -RetryIntervalSec 5 -TimeoutSec 240
+$baselineHash = (Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash
+if ((Get-Item -LiteralPath $baseline).Length -ne 96531253 -or
+    $baselineHash -ne 'ca43f4db3bd3d3b8cef1fa0ce6d797a8413980c69ffce944bfe9427943e01d4a') {
+    throw 'Official v0.5.0 installer size or digest mismatch. Refusing to run it.'
+}
+Write-Host "0.5.0 installer SHA-256: $baselineHash"
+Write-Host "$version installer SHA-256: $((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+
+# /D is intentionally last and unquoted, as required by NSIS for a path with spaces.
+Invoke-Setup $baseline "/S /NS /D=$installRoot"
+Assert-Install '0.5.0' '56032592cd989026d34a894b90216d08d6b2e4790975021cd6d1933c15ec0906'
+Invoke-Fixture 'baseline'
+
+# No uninstall, forced location, forced update mode, registry edits or substituted EXE.
+Invoke-Setup $installer '/S /NS'
+Assert-Install $version $env:STARRYGAL_BINARY_SHA256
+Invoke-Fixture 'upgrade'
+Write-Host "Actual v0.5.0 -> v$version installation, startup and preservation checks passed."
+
+# Keep the older, synthetic renamed-binary cleanup test SEPARATE from the real upgrade.
+$retired = Join-Path $installRoot 'StarryGal-retired.exe'
+Copy-Item -LiteralPath $application -Destination $retired
 Set-ItemProperty -LiteralPath $registryPath -Name DisplayVersion -Value '0.0.0'
 Set-ItemProperty -LiteralPath $registryPath -Name MainBinaryName -Value 'StarryGal-retired.exe'
-Set-Content -LiteralPath $application -Value 'previous application fixture' -Encoding utf8
-$upgrade = Start-Process -FilePath $installer -ArgumentList '/P /NS' -PassThru -WindowStyle Hidden
-if (-not $upgrade.WaitForExit(120000)) {
-    Stop-Process -Id $upgrade.Id
-    throw 'The upgrade did not finish without user input.'
-}
-if ($upgrade.ExitCode -ne 0) { throw "Upgrade installer failed: $($upgrade.ExitCode)" }
-$installed = Get-ItemProperty -LiteralPath $registryPath
-if ($installed.DisplayVersion -ne $expectedVersion) { throw 'Upgrade did not register the new version.' }
-if ($installed.InstallLocation.Trim('"') -ne $installRoot) { throw 'Upgrade changed the installation directory.' }
-if ((Get-FileHash -LiteralPath $application -Algorithm SHA256).Hash -ne $expectedBinaryHash) { throw 'Upgrade did not replace the old executable.' }
-if (Test-Path -LiteralPath $retiredBinary) { throw 'The retired managed executable was not removed.' }
-if ((Get-FileHash -LiteralPath $personalFile -Algorithm SHA256).Hash -ne $personalHash) { throw 'Upgrade modified a personal installation-directory file.' }
-if ((Get-FileHash -LiteralPath $databasePath -Algorithm SHA256).Hash -ne $databaseHash) { throw 'Upgrade modified the user database.' }
-if ((Get-FileHash -LiteralPath $metadataCacheFile -Algorithm SHA256).Hash -ne $metadataCacheHash) { throw 'Upgrade modified the metadata cache.' }
-
-$process = Start-Process -FilePath $application -PassThru -WindowStyle Hidden
-try {
-    Start-Sleep -Seconds 10
-    if ($process.HasExited) { throw "Updated application exited at startup: $($process.ExitCode)" }
-} finally {
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id }
-}
-Write-Output 'In-place upgrade preserved the directory, database, metadata cache and personal files; replaced and cleaned managed executables; startup passed.'
+Set-Content -LiteralPath $application -Value 'synthetic retired-binary fixture' -Encoding utf8
+Invoke-Setup $installer '/P /NS'
+Assert-Install $version $env:STARRYGAL_BINARY_SHA256
+if (Test-Path -LiteralPath $retired) { throw 'The retired managed executable was not removed.' }
+Invoke-Fixture 'retired'
+Write-Host 'Separate synthetic managed-binary replacement and cleanup passed.'

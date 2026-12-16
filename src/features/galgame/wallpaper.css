@@ -1,0 +1,348 @@
+/* A plain canvas is a presentation choice, not wallpaper opacity = 0. */
+.gg-app[data-background="white"][data-theme="light"] {
+  background: #fff;
+}
+.gg-app[data-background="white"][data-theme="dark"] {
+  background: #101728;
+}
+.gg-app[data-background="white"] > :is(.gg-wallpaper, .gg-wallpaper-scrim) {
+  display: none;
+}
+
+/* Keep the three background options and the file picker visible at the
+   launcher’s minimum 1100 × 700 window size. All colors follow the palette. */
+.gg-dialog:has(.gg-appearance-controls) {
+  width: min(832px, calc(100vw - 36px));
+  --choice-line: rgba(var(--gg-primary-rgb), 0.2);
+  --choice-bed: rgba(var(--gg-primary-rgb), 0.07);
+  --choice-fill: rgba(255, 255, 255, 0.9);
+}
+:root[data-theme="light"] .gg-dialog:has(.gg-appearance-controls) {
+  --gg-muted: #394860;
+}
+/* The WebGL layer can refract very dark cover art right behind small text.
+   Keep a thin reading veil, without replacing the specular glass rim. */
+.gg-dialog-inner:has(.gg-appearance-controls) {
+  background-color: rgba(var(--gg-base), 0.2);
+}
+.gg-dialog[data-glass-ready] .gg-dialog-inner:has(.gg-appearance-controls) {
+  background-color: rgba(var(--gg-base), calc(0.32 + 0.2 * var(--gg-alpha)));
+}
+:root[data-theme="dark"]
+  .gg-dialog[data-glass-ready]
+  .gg-dialog-inner:has(.gg-appearance-controls) {
+  background-color: rgba(var(--gg-base), calc(0.5 + 0.2 * var(--gg-alpha)));
+}
+:root[data-theme="dark"] .gg-dialog:has(.gg-appearance-controls) {
+  --choice-fill: rgba(var(--gg-primary-rgb), 0.24);
+}
+.gg-dialog:has(.gg-appearance-controls) .gg-dialog-heading {
+  padding-block: 18px 14px;
+}
+.gg-dialog-body:has(.gg-appearance-controls) {
+  padding-block: 16px 20px;
+}
+.gg-background-heading,
+.gg-background-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.gg-background-heading {
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.gg-background-heading h3,
+.gg-appearance-controls .gg-appearance-grid h3 {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--gg-ink);
+}
+.gg-background-heading p,
+.gg-appearance-controls + .gg-dialog-footer small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gg-muted);
+  text-align: right;
+}
+.gg-background-heading .is-warning {
+  color: #9c4a16;
+}
+:root[data-theme="dark"] .gg-background-heading .is-warning {
+  color: #ffc792;
+}
+.gg-background-options {
+  flex: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  gap: 3px;
+  border-radius: 17px;
+  background: var(--choice-bed);
+  border: 1px solid var(--choice-line);
+  user-select: none;
+}
+.gg-background-options button {
+  position: relative;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--gg-muted);
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.gg-background-options button:hover:not(:disabled):not(.selected) {
+  background: var(--choice-bed);
+  color: var(--gg-ink);
+}
+.gg-background-options .gg-lens-label {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.gg-background-options .selected {
+  color: var(--gg-primary-dark);
+}
+.gg-background-options .gg-lens-highlight {
+  background-color: var(--choice-fill);
+  border: 1px solid rgba(var(--gg-primary-rgb), 0.42);
+  box-shadow: 0 3px 10px rgba(33, 61, 93, 0.1);
+}
+.gg-background-options .gg-lens-label > svg {
+  margin-inline-start: auto;
+  color: var(--gg-primary);
+}
+/* The traveling lens paints text/vectors, not the user's image. Keep the
+   real swatch above that canvas so thumbnails don't blink during a swipe. */
+.gg-background-options .gg-lens-label {
+  z-index: auto;
+}
+.gg-background-swatch {
+  position: relative;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--choice-line);
+  background: var(--choice-bed);
+}
+.gg-background-swatch[data-mode="white"] {
+  background: white;
+}
+:root[data-theme="dark"] .gg-background-swatch[data-mode="white"] {
+  background: #101728;
+}
+.gg-background-swatch[data-mode="custom"]:has(svg) {
+  border-style: dashed;
+  border-color: rgba(var(--gg-primary-rgb), 0.54);
+}
+.gg-background-swatch img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.gg-background-actions .gg-background-upload {
+  height: 42px;
+  padding-inline: 18px;
+  border: 1px solid var(--choice-line);
+  color: var(--gg-primary-dark);
+  font-size: 13px;
+}
+.gg-appearance-controls .gg-material-options {
+  margin-top: 16px;
+}
+.gg-appearance-controls .gg-material-options button {
+  padding: 10px 12px;
+  border-color: var(--choice-line);
+  border-radius: 14px;
+}
+.gg-appearance-controls .gg-material-options button[aria-pressed="true"] {
+  background-color: var(--choice-fill);
+  border-color: rgba(var(--gg-primary-rgb), 0.58);
+}
+.gg-appearance-controls .gg-material-options strong,
+.gg-appearance-controls .gg-material-personal .gg-setting-row strong {
+  font-size: 13px;
+}
+.gg-appearance-controls .gg-material-options small,
+.gg-appearance-controls .gg-material-personal .gg-setting-row p {
+  font-size: 11.5px;
+}
+.gg-appearance-controls .gg-material-swatch {
+  background-image:
+    var(--gg-wallpaper, none),
+    radial-gradient(circle at 70% 85%, #eda6c1, transparent 65%),
+    linear-gradient(150deg, #9be4fb, var(--gg-primary) 64%, #c09afa);
+  background-position: center;
+}
+.gg-appearance-controls .gg-appearance-grid {
+  margin-top: 20px;
+  gap: 26px;
+}
+.gg-appearance-controls .gg-appearance-grid h3 {
+  margin-bottom: 10px;
+}
+.gg-appearance-controls .gg-material-personal {
+  border-color: var(--choice-line);
+  padding-left: 26px;
+}
+.gg-appearance-controls .gg-appearance-range {
+  margin-top: 11px;
+  min-height: 53px;
+}
+.gg-appearance-controls .gg-range-label,
+.gg-appearance-controls .gg-range-label output,
+.gg-appearance-controls .gg-material-personal .gg-settings-label {
+  font-size: 12.5px;
+  color: var(--gg-ink);
+}
+.gg-appearance-controls .gg-range-label output {
+  color: var(--gg-primary-dark);
+}
+.gg-appearance-controls .gg-material-personal .gg-settings-label {
+  margin-bottom: 5px;
+}
+.gg-appearance-controls .gg-theme-options {
+  margin-bottom: 9px;
+}
+.gg-appearance-controls .gg-color-options {
+  margin-top: 0;
+}
+.gg-appearance-controls
+  .gg-material-personal
+  :is(.gg-theme-options, .gg-color-options)
+  button {
+  font-size: 12px;
+  color: var(--gg-ink);
+  border-color: var(--choice-line);
+}
+.gg-appearance-controls .gg-material-personal .gg-setting-row {
+  padding: 11px 0;
+  border-color: var(--choice-line);
+}
+.gg-appearance-controls .gg-switch.on {
+  background: var(--gg-primary);
+  border-color: var(--gg-primary);
+}
+.gg-appearance-controls .gg-material-personal .gg-setting-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.gg-appearance-controls + .gg-dialog-footer {
+  padding-top: 14px;
+  margin-top: 16px;
+  border-color: var(--choice-line);
+}
+.gg-appearance-controls + .gg-dialog-footer .gg-text-button {
+  font-size: 12.5px !important;
+  color: var(--gg-muted);
+}
+.gg-appearance-controls + .gg-dialog-footer small {
+  margin-right: 4px;
+}
+.gg-appearance-controls + .gg-dialog-footer .gg-primary {
+  min-width: 104px;
+}
+@media (max-height: 745px) {
+  .gg-dialog:has(.gg-appearance-controls) .gg-dialog-heading {
+    padding-block: 12px;
+  }
+  .gg-dialog-body:has(.gg-appearance-controls) {
+    padding-block: 12px;
+  }
+  .gg-appearance-controls :is(.gg-appearance-grid, .gg-material-options) {
+    margin-top: 12px;
+  }
+}
+
+/* The desktop window has a minimum width; the same preview can also open
+   in a narrow browser. Preserve actual controls instead of scaling text. */
+@media (max-width: 780px) {
+  /* The glass slider's display canvas extends 25px beyond its track for
+     highlights; that decoration must not create a horizontal scrollbar. */
+  .gg-appearance-controls {
+    overflow: clip;
+    overflow-clip-margin: 12px;
+  }
+  .gg-dialog:has(.gg-appearance-controls) .gg-dialog-heading,
+  .gg-dialog-body:has(.gg-appearance-controls) {
+    padding-inline: 16px;
+  }
+  .gg-appearance-controls .gg-appearance-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .gg-appearance-controls .gg-material-personal {
+    border: 0;
+    padding-left: 0;
+  }
+  .gg-appearance-controls .gg-material-options button {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .gg-appearance-controls .gg-material-options small {
+    display: none;
+  }
+  .gg-appearance-controls .gg-material-swatch {
+    width: 26px;
+    height: 26px;
+  }
+  .gg-background-options button {
+    padding-inline: 5px;
+  }
+  .gg-background-options .gg-lens-label {
+    gap: 6px;
+    justify-content: center;
+  }
+  .gg-background-options .gg-lens-label > svg {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 650px) {
+  .gg-background-actions {
+    flex-direction: column;
+    gap: 9px;
+  }
+  .gg-background-options,
+  .gg-background-actions .gg-background-upload {
+    width: 100%;
+  }
+  .gg-background-heading {
+    align-items: start;
+  }
+  .gg-background-heading h3 {
+    flex-shrink: 0;
+  }
+  .gg-background-options .gg-lens-label {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .gg-background-options .gg-lens-label > svg {
+    position: absolute;
+    top: -3px;
+    right: 0;
+  }
+  .gg-appearance-controls .gg-material-options {
+    gap: 6px;
+  }
+  .gg-appearance-controls .gg-material-options button {
+    padding: 8px 4px;
+  }
+  .gg-appearance-controls
+    .gg-material-personal
+    :is(.gg-theme-options, .gg-color-options)
+    button {
+    padding-inline: 2px;
+    min-width: 0;
+  }
+  .gg-appearance-controls + .gg-dialog-footer small {
+    display: none;
+  }
+}

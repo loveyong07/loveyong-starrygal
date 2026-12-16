@@ -6,15 +6,14 @@ export const REPOSITORY_URL =
 export const DOWNLOAD_URL = REPOSITORY_URL + "/releases";
 export const CONTACT_URL = "https://loveyong07.top/contact";
 // Increment only when the announcement itself changes so each notice is shown once.
-export const NOTICE_VERSION = "9";
+export const NOTICE_VERSION = "11";
 // Permanent announcement. Future releases must only edit NOTICE_UPDATES below.
 export const NOTICE_TEXT =
   "本启动器完全开源免费，请使用时务必将游戏名称填入正确的名称，以便于自动导入";
 export const NOTICE_UPDATES = [
-  "全面重构为 WebGL2 Apple Liquid Glass 液态玻璃设计系统：实现真实光学折射、多层背景柔焦、动态色散与随光标流转的镜面高光。",
-  "主界面采用悬浮圆角玻璃侧栏与顶栏，加入垂直滑动光学放大透镜导航、胶囊命令搜索框（输入时液滴状清空按钮动态分离），以及凝胶拉伸「导入游戏」「更多」菜单与排序选择器。",
-  "「外观与玻璃」与「启动与辅助」弹窗升级为物理弹簧折射滑块（LiquidGlassSlider）与折射开关（LiquidGlassSwitch），支持晴昼 / 星夜与晴空蓝 / 雾凇紫 / 初樱粉实时光学标定。",
-  "游戏库卡片采用轻量鼠标追踪镜面反射，详情页吸顶控制条、焦点卡、故事面板与全部功能弹窗统一为无裁剪液态玻璃质感（不支持 WebGL2 时自动降级为 CSS 磨砂玻璃）。",
+  "首页恢复紧凑的「最近打开」卡片；在详情图册中仍可横滑翻页。",
+  "在「外观与玻璃」中切换纯白、原版和自定义背景。",
+  "从旧版升级时保留原有游戏库和设置。不必先卸载旧版。",
 ];
 
 export type LibraryDensity = "compact" | "large";

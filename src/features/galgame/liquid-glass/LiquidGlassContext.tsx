@@ -6,7 +6,10 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import type { Appearance } from "@/features/galgame/appearance";
+import {
+  defaultAppearance,
+  type Appearance,
+} from "@/features/galgame/appearance";
 import { resolvePaletteAccent } from "@/lib/liquid-glass/optics";
 
 export type LiquidGlassContextValue = {
@@ -16,49 +19,41 @@ export type LiquidGlassContextValue = {
 };
 
 const LiquidGlassContext = createContext<LiquidGlassContextValue>({
-  appearance: {
-    opacity: 38,
-    blur: 6,
-    wallpaperOpacity: 100,
-    contentOpacity: 0,
-    particles: true,
-    reduceMotion: false,
-    palette: "blue",
-    themeMode: "light",
-    wallpaper: "",
-  },
+  appearance: defaultAppearance,
   theme: "light",
-  accentColor: "#5b87b9",
+  accentColor: resolvePaletteAccent(defaultAppearance.palette, "light"),
 });
 
 export function LiquidGlassProvider({
   appearance,
+  wallpaperUrl,
   theme,
   children,
 }: {
   appearance: Appearance;
+  wallpaperUrl: string;
   theme: "light" | "dark";
   children: ReactNode;
 }) {
   const wallpaperRev = useRef(0);
-  const lastWallpaper = useRef<string>(
-    `${appearance.wallpaper}|${appearance.wallpaperOpacity}`,
-  );
+  const lastWallpaper = useRef({
+    url: wallpaperUrl,
+    opacity: appearance.wallpaperOpacity,
+  });
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.reduceMotion = String(appearance.reduceMotion);
-    const key = `${appearance.wallpaper}|${appearance.wallpaperOpacity}`;
-    if (key !== lastWallpaper.current) {
-      lastWallpaper.current = key;
+    const { url, opacity } = lastWallpaper.current;
+    if (url !== wallpaperUrl || opacity !== appearance.wallpaperOpacity) {
+      lastWallpaper.current = {
+        url: wallpaperUrl,
+        opacity: appearance.wallpaperOpacity,
+      };
       wallpaperRev.current += 1;
       root.dataset.wallpaperRev = String(wallpaperRev.current);
     }
-  }, [
-    appearance.reduceMotion,
-    appearance.wallpaper,
-    appearance.wallpaperOpacity,
-  ]);
+  }, [appearance.reduceMotion, wallpaperUrl, appearance.wallpaperOpacity]);
 
   const value = useMemo<LiquidGlassContextValue>(
     () => ({

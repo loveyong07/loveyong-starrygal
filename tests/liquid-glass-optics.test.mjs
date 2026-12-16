@@ -18,11 +18,11 @@ const ALL_VARIANTS = [
 ];
 
 test("palette accents resolve deterministically for all palettes and themes", () => {
-  assert.equal(resolvePaletteAccent("blue", "light"), "#5b87b9");
+  assert.equal(resolvePaletteAccent("blue", "light"), "#4262ce");
   assert.equal(resolvePaletteAccent("blue", "dark"), "#78a9ea");
-  assert.equal(resolvePaletteAccent("lilac", "light"), "#8d7cae");
+  assert.equal(resolvePaletteAccent("lilac", "light"), "#7750b9");
   assert.equal(resolvePaletteAccent("lilac", "dark"), "#b49be8");
-  assert.equal(resolvePaletteAccent("rose", "light"), "#ba819c");
+  assert.equal(resolvePaletteAccent("rose", "light"), "#b13970");
   assert.equal(resolvePaletteAccent("rose", "dark"), "#e19ab8");
 });
 
@@ -77,4 +77,21 @@ test("reduceMotion disables interactive swell, pull, and cursor-tracking lights"
   assert.equal(interactiveButton.swell, true);
   assert.equal(interactiveButton.pull, true);
   assert.equal(interactiveButton.optics.cursorLight, true);
+});
+
+
+test("persistent shell uses restrained optics so adjacent posters do not bleed through the edge", () => {
+  for (const theme of ["light", "dark"]) {
+    for (const variant of ["sidebar", "topbar"]) {
+      const { optics } = resolveGlassParams(
+        variant,
+        { opacity: 38, blur: 6, palette: "blue", reduceMotion: false },
+        theme,
+      );
+      assert.equal(optics.bendMode, "bezel");
+      assert.ok(optics.refraction > 0 && optics.refraction < 1);
+      assert.ok(optics.mirror < 0.3);
+      assert.equal(optics.cursorLight, false);
+    }
+  }
 });
