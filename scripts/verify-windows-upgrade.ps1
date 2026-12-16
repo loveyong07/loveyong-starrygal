@@ -1,15 +1,20 @@
 # This check is intentionally destructive only to disposable *synthetic* fixtures.
 # Never remove user profiles to make a test pass, or run on a self-hosted machine.
+[CmdletBinding(DefaultParameterSetName = 'Upgrade')]
 param(
-    [Parameter(Mandatory)][string]$InstallerPath,
+    [Parameter(Mandatory, ParameterSetName = 'Upgrade')][string]$InstallerPath,
+    [Parameter(Mandatory, ParameterSetName = 'Baseline')][switch]$BaselineOnly,
     [Parameter(Mandatory)][string]$InstallDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:STARRYGAL_RUNNER_ENVIRONMENT -ne 'github-hosted' -or
-    $env:RUNNER_ARCH -ne 'X64' -or -not $env:RUNNER_TEMP -or $env:STARRYGAL_BINARY_SHA256 -notmatch '^[0-9a-f]{64}$') {
-    throw 'Only a fresh GitHub-hosted Windows x64 runner with a known build is supported.'
+    $env:RUNNER_ARCH -ne 'X64' -or -not $env:RUNNER_TEMP) {
+    throw 'Only a fresh GitHub-hosted Windows x64 runner is supported.'
+}
+if (-not $BaselineOnly -and $env:STARRYGAL_BINARY_SHA256 -notmatch '^[0-9a-f]{64}$') {
+    throw 'The upgrade requires a build that was checked against the actual NSIS payload.'
 }
 $runnerRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
 $installRoot = [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
@@ -20,9 +25,11 @@ if ([IO.Path]::GetDirectoryName($installRoot) -ne $runnerRoot -or (Test-Path -Li
     (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'top.loveyong.opengal'))) {
     throw 'Expected unused installation and application-data paths and no existing installation.'
 }
-$installer = (Resolve-Path -LiteralPath $InstallerPath).Path
-$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.json') -Raw | ConvertFrom-Json).version
-if ([version]$version -le [version]'0.5.0') { throw 'Expected a newer stable version.' }
+if (-not $BaselineOnly) {
+    $installer = (Resolve-Path -LiteralPath $InstallerPath).Path
+    $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.json') -Raw | ConvertFrom-Json).version
+    if ([version]$version -le [version]'0.5.0') { throw 'Expected a newer stable version.' }
+}
 $application = Join-Path $installRoot 'StarryGal.exe'
 $fixture = Join-Path $PSScriptRoot 'windows-upgrade-fixture.mjs'
 $work = Join-Path $runnerRoot ('StarryGal-fixture-' + [guid]::NewGuid())
@@ -65,12 +72,18 @@ if ((Get-Item -LiteralPath $baseline).Length -ne 96531253 -or
     throw 'Official v0.5.0 installer size or digest mismatch. Refusing to run it.'
 }
 Write-Host "0.5.0 installer SHA-256: $baselineHash"
-Write-Host "$version installer SHA-256: $((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+if (-not $BaselineOnly) {
+    Write-Host "$version installer SHA-256: $((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+}
 
 # /D is intentionally last and unquoted, as required by NSIS for a path with spaces.
 Invoke-Setup $baseline "/S /NS /D=$installRoot"
 Assert-Install '0.5.0' '56032592cd989026d34a894b90216d08d6b2e4790975021cd6d1933c15ec0906'
 Invoke-Fixture 'baseline'
+if ($BaselineOnly) {
+    Write-Host 'Baseline-only qualification passed. This did not install or certify a newer release.'
+    return
+}
 
 # No uninstall, forced location, forced update mode, registry edits or substituted EXE.
 Invoke-Setup $installer '/S /NS'

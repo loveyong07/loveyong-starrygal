@@ -82,6 +82,7 @@ jobs:
                 IFS=$'\t' read -r id result repo commit branch event <<< "$run"
                 [[ "$result" == success && "$repo" == "$GITHUB_REPOSITORY" && "$commit" == "$GITHUB_SHA" && "$branch" == "$candidate" && "$event" == push ]]
                 gh api "$api/actions/runs/$id/jobs" | jq -e '
+                  any(.jobs[]; .name == "verify-baseline" and .conclusion == "success") and
                   any(.jobs[]; .name == "windows" and .conclusion == "success" and
                     any(.steps[]; .name == "verify-upgrade" and .conclusion == "success")) and
                   any(.jobs[]; .name == "verify-clean" and .conclusion == "success")'
@@ -98,8 +99,30 @@ jobs:
           fi
           echo 'build=true' >> "$GITHUB_OUTPUT"
 
-  windows:
+  # Qualify the published 0.5.0 installer and WebView2 in an independent VM
+  # before spending time compiling. The new build repeats the real upgrade.
+  baseline:
+    name: verify-baseline
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Validate the original v0.5.0 installation and seeded profile
+        shell: pwsh
+        env:
+          STARRYGAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/windows-upgrade-runner.ps1 -Scenario baseline
+
+  windows:
+    needs: [prepare, baseline]
     if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 70
@@ -161,8 +184,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = (Resolve-Path -LiteralPath "release-assets/$env:TESTED_INSTALLER").Path
-          $directory = Join-Path $env:RUNNER_TEMP 'StarryGal custom install'
-          ./scripts/verify-windows-upgrade.ps1 -InstallerPath $installer -InstallDirectory $directory
+          ./scripts/windows-upgrade-runner.ps1 -Scenario upgrade
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -cne $env:EXPECTED_SHA256) { throw 'The installer changed during verification' }
           if ((Get-Content -LiteralPath release-assets/SHA256SUMS.txt -Raw).Trim() -cne "$hash  $env:TESTED_INSTALLER") { throw 'Checksum changed during verification' }
@@ -200,22 +222,7 @@ jobs:
         env:
           STARRYGAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           STARRYGAL_BINARY_SHA256: ${{ needs.windows.outputs.binary_sha256 }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:STARRYGAL_RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use an isolated GitHub-hosted runner' }
-          $name = "StarryGal_$($env:VERSION)_windows_x64_setup.exe"
-          $installer = (Resolve-Path -LiteralPath "release-assets/$name").Path
-          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ((Get-Content -LiteralPath release-assets/SHA256SUMS.txt -Raw).Trim() -cne "$hash  $name") { throw 'Installer checksum mismatch' }
-          $installDirectory = Join-Path $env:RUNNER_TEMP 'StarryGal custom install'
-          $setup = Start-Process -FilePath $installer -ArgumentList "/S /NS /D=$installDirectory" -PassThru -Wait -WindowStyle Hidden
-          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
-          $application = Join-Path $installDirectory 'StarryGal.exe'
-          if ((Get-FileHash -LiteralPath $application -Algorithm SHA256).Hash -ne $env:STARRYGAL_BINARY_SHA256) { throw 'Unexpected installed binary' }
-          node ./scripts/windows-upgrade-fixture.mjs clean "$application"
-          if ($LASTEXITCODE -ne 0) { throw 'New-profile startup verification failed' }
-          Write-Output "Verified clean installation with $hash"
+        run: ./scripts/windows-upgrade-runner.ps1 -Scenario clean
 
   publish:
     needs: [prepare, windows, verify]

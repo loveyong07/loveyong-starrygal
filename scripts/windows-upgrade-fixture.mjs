@@ -1,7 +1,7 @@
 // CI only. Exercise the *installed* Tauri app and its own WebView2 profile.
 // No runtime dependencies, production flags or access to a developer's session.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -132,6 +132,107 @@ async function inspectUI(mode, title, image, legacy) {
   return "library + custom";
 }
 
+// WebView2 on elevated hosts intentionally ignores the child environment
+// starting with Runtime 150. CI calls this file at ordinary Medium integrity.
+// https://learn.microsoft.com/microsoft-edge/webview2/concepts/security
+function requireNormalUser() {
+  const groups = spawnSync(
+    join(process.env.SystemRoot, "System32", "whoami.exe"),
+    ["/groups", "/fo", "csv", "/nh"],
+    { encoding: "utf8", timeout: 10000, windowsHide: true },
+  );
+  assert.equal(
+    groups.status,
+    0,
+    "Unable to determine runner process integrity",
+  );
+  const level = groups.stdout.match(/\bS-1-16-(\d+)\b/)?.[1];
+  console.log("CI process integrity SID RID: " + (level || "unknown"));
+  assert.equal(
+    level,
+    "8192",
+    "Use a normal Medium-integrity runner process to launch WebView2",
+  );
+}
+
+// Only inspect the exact app child, its direct WebView2 descendants, and the
+// synthetic application-data folders. Never emit command lines or profile data.
+function launchDiagnostics(child, exe, port, probe, stderr) {
+  const id = child.pid;
+  const dirs = [process.env.APPDATA, process.env.LOCALAPPDATA].map((root) =>
+    join(root, "top.loveyong.opengal"),
+  );
+  const profile = {
+    roamingCreated: existsSync(dirs[0]),
+    localCreated: existsSync(dirs[1]),
+    databaseCreated: dirs.some((path) => existsSync(join(path, "galgame.db"))),
+    webviewFolderCreated: dirs.some(
+      (path) =>
+        existsSync(join(path, "EBWebView")) ||
+        existsSync(join(path, "WebView2")),
+    ),
+  };
+  const classify = /\b(panicked|panic|denied|fatal|error|HRESULT|WebView2)\b/gi;
+  const hints = (stderr.match(classify) || []).map((x) => x.toLowerCase());
+  const details = {
+    pid: id,
+    exited: child.exitCode,
+    signal: child.signalCode,
+    wantedFlags: { loopback: true, port },
+    probe,
+    profile,
+    stderrBytes: Buffer.byteLength(stderr),
+    stderrClass: [...new Set(hints)].slice(0, 8),
+  };
+  if (id) {
+    const summary = [
+      '$ErrorActionPreference="Stop";',
+      "$p=Get-Process -Id " + id + " -ErrorAction SilentlyContinue;",
+      '$title=if ($p -and $p.MainWindowTitle -match "^StarryGal") {"StarryGal"} elseif ($p -and $p.MainWindowTitle) {"non-StarryGal"} else {"none"};',
+      '$wv=@(Get-CimInstance Win32_Process -Filter "ParentProcessId = ' +
+        id +
+        " AND Name = 'msedgewebview2.exe'\" | ForEach-Object {",
+      '$fileVersion=if ($_.ExecutablePath) { (Get-Item -LiteralPath $_.ExecutablePath).VersionInfo.ProductVersion } else { "unavailable" };',
+      '[pscustomobject]@{ pid=$_.ProcessId; session=$_.SessionId; runtime=$fileVersion; debugPortPresent=($_.CommandLine -match "--remote-debugging-port=' +
+        port +
+        '(\\D|$)"); syntheticUserData=($_.CommandLine -match "top\\.loveyong\\.opengal") }; });',
+      "[pscustomobject]@{ hostSession=$p.SessionId; title=$title; desktop=[Environment]::UserInteractive; webviews=$wv } | ConvertTo-Json -Compress -Depth 4;",
+    ].join(" ");
+    const result = spawnSync(
+      "pwsh.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", summary],
+      { encoding: "utf8", timeout: 10000, windowsHide: true },
+    );
+    try {
+      details.host = JSON.parse(result.stdout);
+    } catch {
+      details.hostDiagnosticsError = result.error?.code || result.status;
+    }
+  }
+  console.log("CI startup diagnostics: " + JSON.stringify(details));
+  console.log(
+    "CI startup path classification: RUNNER_TEMP/" +
+      basename(dirname(exe)) +
+      "/StarryGal.exe",
+  );
+}
+
+function isAppPage(raw) {
+  try {
+    const url = new URL(raw);
+    return (
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      ((["http:", "https:"].includes(url.protocol) &&
+        url.hostname === "tauri.localhost") ||
+        (url.protocol === "tauri:" && url.hostname === "localhost"))
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Bind an unused local test port for this child only, never attach to an
 // existing desktop or arbitrary page. A missing WebView is a failure, not a skip.
 async function launch(exe, mode) {
@@ -142,7 +243,7 @@ async function launch(exe, mode) {
   const processStarted = Date.now();
   const child = spawn(exe, [], {
     cwd: dirname(exe),
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
     env: {
       ...process.env,
@@ -151,29 +252,70 @@ async function launch(exe, mode) {
     },
   });
   const base = "http://127.0.0.1:" + port;
+  let childError;
+  let stderr = "";
+  child.on("error", (error) => {
+    childError = error;
+  });
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-8192);
+  });
+  const probe = { hits: 0, failures: 0, lastFailure: null, lastTargets: [] };
   let socket;
   try {
     let target;
     while (!target && Date.now() - processStarted < 60000) {
+      if (childError) throw childError;
       assert.equal(
         child.exitCode,
         null,
         "Application exited before its WebView appeared",
       );
       try {
-        const pages = await (
-          await fetch(base + "/json/list", {
-            signal: AbortSignal.timeout(1500),
-            redirect: "error",
-          })
-        ).json();
-        target = pages.find(
-          (p) =>
-            ["page", "webview"].includes(p.type) &&
-            /^https?:\/\/tauri\.localhost\//.test(p.url),
+        const response = await fetch(base + "/json/list", {
+          signal: AbortSignal.timeout(1500),
+          redirect: "error",
+        });
+        if (!response.ok) throw new Error("cdp-http-" + response.status);
+        const pages = await response.json();
+        assert(Array.isArray(pages), "Unexpected DevTools target data");
+        probe.hits++;
+        probe.lastTargets = pages.slice(0, 6).map((p) => ({
+          type: [
+            "page",
+            "webview",
+            "other",
+            "iframe",
+            "browser",
+            "background_page",
+          ].includes(p.type)
+            ? p.type
+            : "unknown",
+          title: p.title?.startsWith("StarryGal")
+            ? "StarryGal"
+            : p.title
+              ? "other"
+              : "none",
+          url: isAppPage(p.url)
+            ? "app origin"
+            : p.url === "about:blank"
+              ? "about:blank"
+              : "other",
+        }));
+        // A verified app origin and a single matching debuggable target matters,
+        // not the target type label (which varies across WebView2 releases).
+        const matches = pages.filter(
+          (p) => isAppPage(p.url) && p.webSocketDebuggerUrl,
         );
-      } catch {
-        /* WebView2 is still starting. */
+        if (matches.length === 1) target = matches[0];
+      } catch (error) {
+        probe.failures++;
+        probe.lastFailure =
+          error.cause?.code ||
+          (/^cdp-http-[0-9]{3}$/.test(error.message)
+            ? error.message
+            : error.name);
       }
       if (!target) await wait(300);
     }
@@ -182,10 +324,23 @@ async function launch(exe, mode) {
     assert.equal(ws.protocol, "ws:");
     assert(
       ["127.0.0.1", "localhost"].includes(ws.hostname) &&
-        ws.port === String(port),
+        ws.port === String(port) &&
+        ws.pathname.startsWith("/devtools/") &&
+        !ws.username &&
+        !ws.password,
     );
+    // Use only loopback; trust the endpoint-reported path and no other host.
+    ws.hostname = "127.0.0.1";
     socket = new WebSocket(ws);
     await once(socket, "open", { signal: AbortSignal.timeout(10000) });
+    console.log(
+      "CI native WebView2 connected: pid=" +
+        child.pid +
+        " port=" +
+        port +
+        " origin=" +
+        new URL(target.url).origin,
+    );
     let id = 0;
     function evaluate(expression) {
       return new Promise((resolve, reject) => {
@@ -219,6 +374,10 @@ async function launch(exe, mode) {
         );
       });
     }
+    assert(
+      isAppPage(await evaluate("location.href")),
+      "WebView navigated away from the app origin",
+    );
     const code =
       "(" +
       inspectUI.toString() +
@@ -261,8 +420,13 @@ async function launch(exe, mode) {
       mode +
         ": installed WebView2 rendered " +
         observed +
-        " and exited normally.",
+        " and exited normally after " +
+        (Date.now() - processStarted) +
+        " ms.",
     );
+  } catch (error) {
+    launchDiagnostics(child, exe, port, probe, stderr);
+    throw error;
   } finally {
     socket?.close();
     if (child.exitCode === null) child.kill();
@@ -413,6 +577,7 @@ async function main() {
       !process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
     "Expected default WebView2 settings",
   );
+  requireNormalUser();
   const [mode, application, work] = process.argv.slice(2);
   assert(["clean", "baseline", "upgrade", "retired"].includes(mode));
   const exe = resolve(application);
