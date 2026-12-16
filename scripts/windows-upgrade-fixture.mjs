@@ -217,20 +217,89 @@ function launchDiagnostics(child, exe, port, probe, stderr) {
   );
 }
 
-function isAppPage(raw) {
+function appOrigin(raw) {
   try {
     const url = new URL(raw);
-    return (
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      ((["http:", "https:"].includes(url.protocol) &&
+    if (url.username || url.password || url.port) return null;
+    if (
+      (["http:", "https:"].includes(url.protocol) &&
         url.hostname === "tauri.localhost") ||
-        (url.protocol === "tauri:" && url.hostname === "localhost"))
-    );
+      (url.protocol === "tauri:" && url.hostname === "localhost")
+    ) {
+      return url.protocol + "//" + url.hostname;
+    }
   } catch {
-    return false;
+    /* Browsing context not created yet. */
   }
+  return null;
+}
+function isAppPage(url) {
+  return appOrigin(url) !== null;
+}
+function isTransition(url) {
+  return !url || url === "about:blank";
+}
+function isStarryTitle(title) {
+  return typeof title === "string" && /^StarryGal(?:$|[ ·])/u.test(title);
+}
+
+// Serialized into one evaluation. Never run the inspection (which can write the
+// old fixture) or exit command in any other document, even if it replaced the
+// target between /json/list, WebSocket connection and execution.
+async function inAppDocument(
+  expectedOrigin,
+  operation,
+  appOrigin,
+  isTransition,
+  isStarryTitle,
+  inspectUI,
+  args,
+) {
+  function pageState() {
+    if (isTransition(location.href)) return "provisional";
+    if (appOrigin(location.href) !== expectedOrigin) return "foreign";
+    if (
+      document.readyState !== "complete" ||
+      !isStarryTitle(document.title) ||
+      !window.__TAURI_INTERNALS__?.invoke ||
+      !document.querySelector(".gg-app .gg-library-view")
+    )
+      return "loading";
+    return "ready";
+  }
+  const state = pageState();
+  if (state !== "ready") return { state };
+  if (operation === "ready") return { state, url: location.href };
+  if (operation === "quit") {
+    setTimeout(() => {
+      if (pageState() === "ready")
+        void window.__TAURI_INTERNALS__.invoke("app_quit");
+    }, 150);
+    return { state: "quitting" };
+  }
+  return { state: "inspected", value: await inspectUI(...args) };
+}
+
+function getGuardedExpression(expectedOrigin, operation, args) {
+  return (
+    "(" +
+    inAppDocument.toString() +
+    ")(" +
+    JSON.stringify(expectedOrigin) +
+    "," +
+    JSON.stringify(operation) +
+    "," +
+    appOrigin.toString() +
+    "," +
+    isTransition.toString() +
+    "," +
+    isStarryTitle.toString() +
+    "," +
+    inspectUI.toString() +
+    "," +
+    JSON.stringify(args) +
+    ")"
+  );
 }
 
 // Bind an unused local test port for this child only, never attach to an
@@ -264,7 +333,7 @@ async function launch(exe, mode) {
   const probe = { hits: 0, failures: 0, lastFailure: null, lastTargets: [] };
   let socket;
   try {
-    let target;
+    let target, pending, pendingKey;
     while (!target && Date.now() - processStarted < 60000) {
       if (childError) throw childError;
       assert.equal(
@@ -272,14 +341,16 @@ async function launch(exe, mode) {
         null,
         "Application exited before its WebView appeared",
       );
+      let pages;
       try {
         const response = await fetch(base + "/json/list", {
           signal: AbortSignal.timeout(1500),
           redirect: "error",
         });
         if (!response.ok) throw new Error("cdp-http-" + response.status);
-        const pages = await response.json();
-        assert(Array.isArray(pages), "Unexpected DevTools target data");
+        const data = await response.json();
+        assert(Array.isArray(data), "Unexpected DevTools target data");
+        pages = data;
         probe.hits++;
         probe.lastTargets = pages.slice(0, 6).map((p) => ({
           type: [
@@ -292,23 +363,17 @@ async function launch(exe, mode) {
           ].includes(p.type)
             ? p.type
             : "unknown",
-          title: p.title?.startsWith("StarryGal")
+          title: isStarryTitle(p.title)
             ? "StarryGal"
             : p.title
               ? "other"
               : "none",
           url: isAppPage(p.url)
             ? "app origin"
-            : p.url === "about:blank"
-              ? "about:blank"
+            : isTransition(p.url)
+              ? "provisional"
               : "other",
         }));
-        // A verified app origin and a single matching debuggable target matters,
-        // not the target type label (which varies across WebView2 releases).
-        const matches = pages.filter(
-          (p) => isAppPage(p.url) && p.webSocketDebuggerUrl,
-        );
-        if (matches.length === 1) target = matches[0];
       } catch (error) {
         probe.failures++;
         probe.lastFailure =
@@ -317,9 +382,41 @@ async function launch(exe, mode) {
             ? error.message
             : error.name);
       }
+      const debuggable = (pages || []).filter(
+        (p) =>
+          typeof p.id === "string" &&
+          typeof p.webSocketDebuggerUrl === "string",
+      );
+      assert(
+        !debuggable.some(
+          (p) =>
+            (p.id === pending?.id || isStarryTitle(p.title)) &&
+            !isAppPage(p.url) &&
+            !isTransition(p.url),
+        ),
+        "WebView target navigated to a foreign origin",
+      );
+      const matches = debuggable.filter(
+        (p) => isAppPage(p.url) && isStarryTitle(p.title),
+      );
+      const candidate = matches.length === 1 ? matches[0] : null;
+      const key =
+        candidate &&
+        JSON.stringify([
+          candidate.id,
+          candidate.url,
+          candidate.title,
+          candidate.webSocketDebuggerUrl,
+        ]);
+      // The target list may get the new URL before its document or JS context.
+      // Require two matching snapshots, then validate the committed document.
+      if (key && key === pendingKey) target = candidate;
+      if (candidate) pending = candidate;
+      pendingKey = key;
       if (!target) await wait(300);
     }
-    assert(target, "No installed StarryGal WebView2 target");
+    assert(target, "No stable installed StarryGal WebView2 target");
+    const expectedOrigin = appOrigin(target.url);
     const ws = new URL(target.webSocketDebuggerUrl);
     assert.equal(ws.protocol, "ws:");
     assert(
@@ -339,57 +436,121 @@ async function launch(exe, mode) {
         " port=" +
         port +
         " origin=" +
-        new URL(target.url).origin,
+        expectedOrigin,
     );
     let id = 0;
     function evaluate(expression) {
       return new Promise((resolve, reject) => {
         const seq = ++id;
         const timeout = setTimeout(
-          () => reject(new Error("WebView2 response timed out")),
-          15000,
+          () => finish(new Error("WebView2 response timed out")),
+          10000,
         );
-        function receive(frame) {
-          const message = JSON.parse(frame.data);
-          if (message.id !== seq) return;
+        function finish(error, result) {
           clearTimeout(timeout);
           socket.removeEventListener("message", receive);
+          socket.removeEventListener("close", closed);
+          if (error) reject(error);
+          else resolve(result);
+        }
+        function closed() {
+          finish(new Error("Installed WebView closed unexpectedly"));
+        }
+        function receive(frame) {
+          let message;
+          try {
+            message = JSON.parse(frame.data);
+          } catch {
+            finish(new Error("Invalid WebView response"));
+            return;
+          }
+          if (message.id !== seq) return;
           const exception = message.result?.exceptionDetails;
-          if (message.error || exception)
-            reject(
+          if (
+            message.error &&
+            /(?:cannot find (?:default )?(?:execution )?context|execution context (?:was )?destroyed|inspected target navigated)/i.test(
+              message.error.message || "",
+            )
+          ) {
+            // Only an explicit DevTools context-loss response is transient.
+            finish(null, { state: "reloading" });
+          } else if (message.error || exception) {
+            finish(
               new Error(
                 exception?.exception?.description ||
                   "WebView2 assertion failed",
               ),
             );
-          else resolve(message.result.result.value);
+          } else {
+            finish(null, message.result?.result?.value);
+          }
         }
         socket.addEventListener("message", receive);
-        socket.send(
-          JSON.stringify({
-            id: seq,
-            method: "Runtime.evaluate",
-            params: { expression, returnByValue: true, awaitPromise: true },
-          }),
-        );
+        socket.addEventListener("close", closed);
+        try {
+          socket.send(
+            JSON.stringify({
+              id: seq,
+              method: "Runtime.evaluate",
+              params: { expression, returnByValue: true, awaitPromise: true },
+            }),
+          );
+        } catch (error) {
+          finish(error);
+        }
       });
     }
-    assert(
-      isAppPage(await evaluate("location.href")),
-      "WebView navigated away from the app origin",
-    );
-    const code =
-      "(" +
-      inspectUI.toString() +
-      ")(..." +
-      JSON.stringify([mode, title, image, legacy]) +
-      ")";
+    const expectState = (result) => {
+      assert(
+        result?.state !== "foreign",
+        "WebView navigated to a foreign origin",
+      );
+      assert(
+        [
+          "loading",
+          "provisional",
+          "reloading",
+          "ready",
+          "inspected",
+          "quitting",
+        ].includes(result?.state),
+        "Unexpected installed WebView readiness response",
+      );
+      return result;
+    };
+    // Verify two live observations near one another. The target could already
+    // have reported a URL while its top document is still about:blank.
+    const guarded = (operation) =>
+      evaluate(
+        getGuardedExpression(expectedOrigin, operation, [
+          mode,
+          title,
+          image,
+          legacy,
+        ]),
+      ).then(expectState);
+    let previousUrl = null;
+    let stable = false;
+    const readyDeadline = Date.now() + 45000;
+    while (Date.now() < readyDeadline) {
+      const result = await guarded("ready");
+      const url = result.state === "ready" ? result.url : null;
+      if (url && url === previousUrl) {
+        stable = true;
+        break;
+      }
+      previousUrl = url;
+      probe.document = result.state;
+      await wait(300);
+    }
+    assert(stable, "Installed WebView did not reach a stable app document");
     const expected =
       { initialize: "initialized", clean: "white" }[mode] || "library + custom";
     let observed;
     const deadline = Date.now() + 45000;
     do {
-      observed = await evaluate(code);
+      const result = await guarded("inspect");
+      observed = result.state === "inspected" ? result.value : result.state;
       if (observed === expected) break;
       await wait(350);
     } while (Date.now() < deadline);
@@ -398,15 +559,14 @@ async function launch(exe, mode) {
       expected,
       "Installed UI did not hydrate; last state: " + observed,
     );
-    // Keep the existing 10-second startup stability check, then exit via the
-    // application's normal command so WebView2 can commit the test profile.
+    // Keep the existing 10-second startup stability check and allow the real
+    // application to commit its data by exiting via its own quit command.
     await wait(Math.max(1000, 10000 - (Date.now() - processStarted)));
     assert.equal(child.exitCode, null, "Application exited during startup");
     assert.equal(
-      await evaluate(
-        'setTimeout(()=>window.__TAURI_INTERNALS__.invoke("app_quit"),150); true',
-      ),
-      true,
+      (await guarded("quit")).state,
+      "quitting",
+      "App document not ready to exit",
     );
     if (child.exitCode === null)
       await once(child, "exit", { signal: AbortSignal.timeout(20000) });

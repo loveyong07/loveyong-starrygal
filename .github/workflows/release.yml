@@ -82,7 +82,8 @@ jobs:
                 IFS=$'\t' read -r id result repo commit branch event <<< "$run"
                 [[ "$result" == success && "$repo" == "$GITHUB_REPOSITORY" && "$commit" == "$GITHUB_SHA" && "$branch" == "$candidate" && "$event" == push ]]
                 gh api "$api/actions/runs/$id/jobs" | jq -e '
-                  any(.jobs[]; .name == "verify-baseline" and .conclusion == "success") and
+                  any(.jobs[]; .name == "verify-baseline-1" and .conclusion == "success") and
+                  any(.jobs[]; .name == "verify-baseline-2" and .conclusion == "success") and
                   any(.jobs[]; .name == "windows" and .conclusion == "success" and
                     any(.steps[]; .name == "verify-upgrade" and .conclusion == "success")) and
                   any(.jobs[]; .name == "verify-clean" and .conclusion == "success")'
@@ -99,10 +100,14 @@ jobs:
           fi
           echo 'build=true' >> "$GITHUB_OUTPUT"
 
-  # Qualify the published 0.5.0 installer and WebView2 in an independent VM
-  # before spending time compiling. The new build repeats the real upgrade.
+  # Exercise two independent cold starts, each with its own fresh Windows VM.
+  # Both install and reopen the official 0.5.0 build before we compile.
   baseline:
-    name: verify-baseline
+    strategy:
+      fail-fast: false
+      matrix:
+        cold: [1, 2]
+    name: verify-baseline-${{ matrix.cold }}
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
